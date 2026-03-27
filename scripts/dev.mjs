@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import net from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const children = [];
@@ -29,6 +30,27 @@ function waitForExit(child) {
       reject(new Error(`Process exited with code ${code}`));
     });
   });
+}
+
+async function isPortFree(port) {
+  return await new Promise((resolve) => {
+    const server = net.createServer();
+    server.unref();
+    server.once('error', () => resolve(false));
+    server.listen(port, '127.0.0.1', () => {
+      server.close(() => resolve(true));
+    });
+  });
+}
+
+async function findFreePort(startPort = 5173, endPort = 5199) {
+  for (let port = startPort; port <= endPort; port += 1) {
+    if (await isPortFree(port)) {
+      return port;
+    }
+  }
+
+  throw new Error(`No free port found between ${startPort} and ${endPort}`);
 }
 
 async function waitForHttp(url, timeoutMs = 30000) {
@@ -69,16 +91,19 @@ process.on('SIGTERM', () => {
 });
 
 async function main() {
-  const renderer = spawnProcess('npm', ['run', 'dev:renderer']);
+  const port = await findFreePort();
+  const devServerUrl = `http://127.0.0.1:${port}`;
+
+  const renderer = spawnProcess('npm', ['run', 'dev:renderer', '--', '--port', String(port), '--strictPort', 'true']);
   const initialBuild = spawnProcess('npm', ['run', 'build:node']);
   await waitForExit(initialBuild);
 
   const nodeWatcher = spawnProcess('npm', ['run', 'dev:node']);
-  await waitForHttp('http://127.0.0.1:5173');
+  await waitForHttp(devServerUrl);
 
   const electron = spawnProcess('npm', ['run', 'electron:dev'], {
     env: {
-      VITE_DEV_SERVER_URL: 'http://127.0.0.1:5173',
+      VITE_DEV_SERVER_URL: devServerUrl,
     },
   });
 

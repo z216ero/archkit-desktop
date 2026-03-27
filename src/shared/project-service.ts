@@ -1,6 +1,6 @@
 import type { EntityMetadata, Project } from './domain';
 import { ProjectModelError } from './errors';
-import { createEmptyProject, createNote, createRelation, createSystem, createTag } from './factory';
+import { createEmptyProject, createNote, createTag } from './factory';
 
 function now() {
   return new Date().toISOString();
@@ -50,22 +50,6 @@ export function updateProject(project: Project, patch: { name?: string; descript
   });
 }
 
-export function addSystem(project: Project, input: { name: string; description?: string; metadata?: EntityMetadata }): Project {
-  const system = createSystem(input);
-
-  return touchProject({
-    ...project,
-    systems: [...project.systems, system],
-  });
-}
-
-export function updateSystem(project: Project, systemId: string, patch: { name?: string; description?: string; metadata?: EntityMetadata }): Project {
-  return touchProject({
-    ...project,
-    systems: updateEntity(project.systems, systemId, patch),
-  });
-}
-
 export function addNote(project: Project, input: { name: string; description?: string; metadata?: EntityMetadata }): Project {
   const note = createNote(input);
 
@@ -101,45 +85,3 @@ export function updateTag(
     tags: updateEntity(project.tags, tagId, patch),
   });
 }
-
-function assertSystemExists(project: Project, systemId: string) {
-  const exists = project.systems.some((system) => system.id === systemId);
-
-  if (!exists) {
-    throw new ProjectModelError(`System with id "${systemId}" was not found.`);
-  }
-}
-
-export function addRelation(
-  project: Project,
-  input: {
-    name: string;
-    sourceSystemId: string;
-    targetSystemId: string;
-    kind?: string;
-    description?: string;
-    metadata?: EntityMetadata;
-  },
-): Project {
-  assertSystemExists(project, input.sourceSystemId);
-  assertSystemExists(project, input.targetSystemId);
-
-  const relation = createRelation(input);
-
-  return touchProject({
-    ...project,
-    relations: [...project.relations, relation],
-  });
-}
-
-export function updateRelation(
-  project: Project,
-  relationId: string,
-  patch: { name?: string; description?: string; metadata?: EntityMetadata; kind?: string },
-): Project {
-  return touchProject({
-    ...project,
-    relations: updateEntity(project.relations, relationId, patch),
-  });
-}
-

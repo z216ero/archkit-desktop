@@ -28,9 +28,9 @@ function serializeError(error: unknown) {
 export function registerIpcHandlers() {
   ipcMain.handle('dialog:open-project', async () => {
     const result = await dialog.showOpenDialog({
-      title: 'Open ArchKit project',
+      title: 'Открыть проект ArchKit',
       properties: ['openFile'],
-      filters: [{ name: 'ArchKit Project', extensions: ['archkit'] }],
+      filters: [{ name: 'Проект ArchKit', extensions: ['archkit'] }],
     });
 
     if (result.canceled || result.filePaths.length === 0) {
@@ -45,9 +45,9 @@ export function registerIpcHandlers() {
 
   ipcMain.handle('dialog:save-project', async () => {
     const result = await dialog.showSaveDialog({
-      title: 'Save ArchKit project',
-      defaultPath: 'Untitled.archkit',
-      filters: [{ name: 'ArchKit Project', extensions: ['archkit'] }],
+      title: 'Сохранить проект ArchKit',
+      defaultPath: 'Безымянный проект.archkit',
+      filters: [{ name: 'Проект ArchKit', extensions: ['archkit'] }],
     });
 
     if (result.canceled || !result.filePath) {

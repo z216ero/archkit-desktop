@@ -1,12 +1,28 @@
 import { z } from 'zod';
 
-export const SUPPORTED_FORMAT_VERSION = 1 as const;
+export const SUPPORTED_FORMAT_VERSION = 2 as const;
 
 export type EntityMetadata = Record<string, unknown>;
+
+export const SYSTEM_TYPES = ['backend', 'frontend', 'database', 'external', 'job', 'file-storage'] as const;
+export const RELATION_TYPES = ['http', 'db', 'file', 'queue', 'config', 'stored-proc', 'manual'] as const;
+export const RELATION_DIRECTIONS = ['forward', 'bidirectional'] as const;
+
+export type SystemType = (typeof SYSTEM_TYPES)[number];
+export type RelationType = (typeof RELATION_TYPES)[number];
+export type RelationDirection = (typeof RELATION_DIRECTIONS)[number];
 
 const isoDateSchema = z.string().datetime({ offset: true });
 const idSchema = z.string().min(1);
 const metadataSchema = z.record(z.string(), z.unknown()).default({});
+const positionSchema = z.object({
+  x: z.number(),
+  y: z.number(),
+});
+
+const systemTypeSchema = z.enum(SYSTEM_TYPES);
+const relationTypeSchema = z.enum(RELATION_TYPES);
+const relationDirectionSchema = z.enum(RELATION_DIRECTIONS);
 
 export const timestampedEntitySchema = z
   .object({
@@ -19,7 +35,11 @@ export const timestampedEntitySchema = z
   })
   .passthrough();
 
-export const systemSchema = timestampedEntitySchema;
+export const systemSchema = timestampedEntitySchema.extend({
+  type: systemTypeSchema.default('backend'),
+  tags: z.array(z.string()).default([]),
+  position: positionSchema.default({ x: 0, y: 0 }),
+});
 export const noteSchema = timestampedEntitySchema;
 
 export const tagSchema = timestampedEntitySchema.extend({
@@ -36,7 +56,9 @@ export const relationSchema = z
     updatedAt: isoDateSchema,
     sourceSystemId: idSchema,
     targetSystemId: idSchema,
-    kind: z.string().min(1).default('depends_on'),
+    type: relationTypeSchema.default('manual'),
+    direction: relationDirectionSchema.default('forward'),
+    kind: z.string().min(1).optional(),
   })
   .passthrough();
 
@@ -68,4 +90,3 @@ export type Tag = z.infer<typeof tagSchema>;
 export type Relation = z.infer<typeof relationSchema>;
 export type Project = z.infer<typeof projectSchema>;
 export type ArchkitProjectFile = z.infer<typeof archkitProjectFileSchema>;
-

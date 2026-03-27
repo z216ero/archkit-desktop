@@ -44,11 +44,11 @@ export class FileProjectRepository implements ProjectRepository {
       };
     }
 
-    if (parsed.data.formatVersion !== SUPPORTED_FORMAT_VERSION) {
+    if (parsed.data.formatVersion > SUPPORTED_FORMAT_VERSION) {
       return {
         success: false,
         issues: [
-          `Unsupported formatVersion ${parsed.data.formatVersion}. This build supports formatVersion ${SUPPORTED_FORMAT_VERSION} only.`,
+          `Unsupported formatVersion ${parsed.data.formatVersion}. This build supports formatVersion up to ${SUPPORTED_FORMAT_VERSION}.`,
         ],
       };
     }

@@ -1,5 +1,6 @@
 import type { EntityMetadata, Note, Project, Relation, System, Tag } from './domain';
 import { SUPPORTED_FORMAT_VERSION } from './domain';
+import type { RelationDirection, RelationType, SystemType } from './domain';
 
 function now() {
   return new Date().toISOString();
@@ -27,7 +28,7 @@ function createEntityBase(name: string, description = '', metadata: EntityMetada
 }
 
 export function createEmptyProject(input?: { name?: string; description?: string; metadata?: EntityMetadata }): Project {
-  const base = createEntityBase(input?.name ?? 'Untitled project', input?.description ?? '', input?.metadata ?? {});
+  const base = createEntityBase(input?.name ?? 'Безымянный проект', input?.description ?? '', input?.metadata ?? {});
 
   return {
     ...base,
@@ -38,8 +39,20 @@ export function createEmptyProject(input?: { name?: string; description?: string
   };
 }
 
-export function createSystem(input: { name: string; description?: string; metadata?: EntityMetadata }): System {
-  return createEntityBase(input.name, input.description ?? '', input.metadata ?? {});
+export function createSystem(input: {
+  name: string;
+  description?: string;
+  metadata?: EntityMetadata;
+  type?: SystemType;
+  tags?: string[];
+  position?: { x: number; y: number };
+}): System {
+  return {
+    ...createEntityBase(input.name, input.description ?? '', input.metadata ?? {}),
+    type: input.type ?? 'backend',
+    tags: [...(input.tags ?? [])],
+    position: input.position ?? { x: 0, y: 0 },
+  };
 }
 
 export function createNote(input: { name: string; description?: string; metadata?: EntityMetadata }): Note {
@@ -59,17 +72,21 @@ export function createRelation(input: {
   name: string;
   sourceSystemId: string;
   targetSystemId: string;
-  kind?: string;
+  type?: RelationType;
+  direction?: RelationDirection;
   description?: string;
   metadata?: EntityMetadata;
 }): Relation {
   const base = createEntityBase(input.name, input.description ?? '', input.metadata ?? {});
+  const type = input.type ?? 'manual';
 
   return {
     ...base,
     sourceSystemId: input.sourceSystemId,
     targetSystemId: input.targetSystemId,
-    kind: input.kind ?? 'depends_on',
+    type,
+    direction: input.direction ?? 'forward',
+    kind: type,
   };
 }
 

@@ -6,6 +6,7 @@
   "main": "dist/electron/main/main.js",
   "scripts": {
     "dev": "node scripts/dev.mjs",
+    "desktop": "npm run dev",
     "dev:renderer": "vite",
     "dev:node": "tsc -p tsconfig.node.json --watch --preserveWatchOutput",
     "build": "npm run build:node && npm run build:renderer",
@@ -16,6 +17,7 @@
     "test": "npm run build:node && node --test tests/project-format.test.js"
   },
   "dependencies": {
+    "@xyflow/react": "^12.8.5",
     "electron": "^35.0.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
@@ -31,4 +33,3 @@
     "vite": "^6.2.4"
   }
 }
-

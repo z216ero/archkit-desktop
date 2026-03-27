@@ -11,6 +11,13 @@ npm install
 npm run dev
 ```
 
+Алиас для desktop-режима:
+```bash
+npm run desktop
+```
+
+Скрипт автоматически выбирает свободный dev-порт, если `5173` уже занят.
+
 Отдельно:
 ```bash
 npm run dev:renderer
@@ -48,4 +55,3 @@ npm test
 ## Output
 - `dist/electron` — compiled Electron/main/preload/shared output
 - `dist/renderer` — Vite renderer build
-

@@ -25,6 +25,11 @@ npm install
 npm run dev
 ```
 
+Если нужен явный desktop-алиас:
+```bash
+npm run desktop
+```
+
 ## Build
 ```bash
 npm run build
@@ -40,4 +45,3 @@ Projects are stored as `.archkit` JSON documents with `formatVersion` for future
 
 ## Next Step
 Phase 1 will introduce the real systems landscape: create/edit systems, create/edit relations, and deeper navigation into system details.
-

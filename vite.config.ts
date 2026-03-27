@@ -6,11 +6,11 @@ export default defineConfig({
   base: './',
   server: {
     port: 5173,
-    strictPort: true,
+    strictPort: false,
+    open: false,
   },
   build: {
     outDir: 'dist/renderer',
     emptyOutDir: true,
   },
 });
-
