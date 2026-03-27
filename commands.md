@@ -1,0 +1,51 @@
+# Commands
+
+## Install
+```bash
+npm install
+```
+
+## Dev
+Запуск renderer, TypeScript watch для main/preload/shared и Electron shell:
+```bash
+npm run dev
+```
+
+Отдельно:
+```bash
+npm run dev:renderer
+npm run dev:node
+npm run electron:dev
+```
+
+## Build
+Полная сборка:
+```bash
+npm run build
+```
+
+Только Electron/Node слои:
+```bash
+npm run build:node
+```
+
+Только renderer:
+```bash
+npm run build:renderer
+```
+
+## Typecheck
+```bash
+npm run typecheck
+```
+
+## Test
+Тест критичной логики формата проекта:
+```bash
+npm test
+```
+
+## Output
+- `dist/electron` — compiled Electron/main/preload/shared output
+- `dist/renderer` — Vite renderer build
+

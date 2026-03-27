@@ -1,0 +1,34 @@
+{
+  "name": "archkit-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Desktop knowledge map / architecture explorer for systems, dependencies, and operational knowledge.",
+  "main": "dist/electron/main/main.js",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:renderer": "vite",
+    "dev:node": "tsc -p tsconfig.node.json --watch --preserveWatchOutput",
+    "build": "npm run build:node && npm run build:renderer",
+    "build:node": "tsc -p tsconfig.node.json",
+    "build:renderer": "vite build",
+    "electron:dev": "electron .",
+    "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.renderer.json --noEmit",
+    "test": "npm run build:node && node --test tests/project-format.test.js"
+  },
+  "dependencies": {
+    "electron": "^35.0.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "zustand": "^5.0.3",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^4.4.1",
+    "typescript": "^5.8.3",
+    "vite": "^6.2.4"
+  }
+}
+
