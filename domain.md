@@ -1,21 +1,22 @@
 # Domain Model
 
-## Current Phase
-Phase 1 - Systems Landscape.
+## Current Scope
+Phase 4 focuses on architectural modeling and system passports. Repository-analysis review entities are no longer part of the active product direction.
 
-На этом этапе основной доменной фокус:
-- Project
-- System
-- Relation
-- Note
-- Tag
+## Boundaries
 
-Модель должна оставаться расширяемой, но не перегружаться сущностями будущих фаз раньше времени.
+- Tabs, active tab, and other navigation state belong to renderer UI state only.
+- `.archkit` stores domain data, not UI state.
+- Automation and future MCP tooling must go through commands and shared services, not direct Zustand mutation.
+- Canvas tools, draft connections, hovered state, and inspector mode belong to the renderer interaction model.
+- Future analytical diagram items such as notes, groups, and process steps are reserved as UI/editor extensions first, not as hard requirements in the current project schema.
 
-## Project
-Корневая сущность хранилища проекта.
+## Core Entities
 
-Поля:
+### Project
+Root aggregate for the `.archkit` file.
+
+Fields:
 - `id`
 - `name`
 - `description`
@@ -27,16 +28,10 @@ Phase 1 - Systems Landscape.
 - `notes`
 - `tags`
 
-Правила:
-- проект является корнем `.archkit` файла;
-- формат хранится как versioned JSON container;
-- ручные данные пользователя не должны затираться без явного действия;
-- проект должен оставаться совместимым с будущими фазами через `formatVersion`.
+### System
+Aggregate root for a system passport.
 
-## System
-Сущность, представляющая внутреннюю или внешнюю систему.
-
-Поля:
+Fields:
 - `id`
 - `name`
 - `description`
@@ -46,30 +41,28 @@ Phase 1 - Systems Landscape.
 - `type`
 - `tags`
 - `position`
+- `owners`
+- `environments`
+- `repository`
+- `runtime`
+- `deployment`
+- `criticality`
+- `status`
+- `lastUpdatedAt`
+- `docs`
+- `backendInfo`
+- `apiEndpoints`
+- `databases`
+- `procedures`
+- `jobs`
+- `configs`
+- `integrations`
+- `notes`
 
-`type`:
-- `backend`
-- `frontend`
-- `database`
-- `external`
-- `job`
-- `file-storage`
+### Relation
+Landscape relation between two systems.
 
-`position`:
-- `x`
-- `y`
-
-Правила:
-- system является базовым узлом graph view;
-- позиции узлов сохраняются в проекте;
-- `tags` используются для быстрого редактирования и будущих фильтров;
-- double click по системе переводит в системный detail flow;
-- визуальный тип системы должен отражаться в карте.
-
-## Relation
-Связь между двумя системами.
-
-Поля:
+Fields:
 - `id`
 - `name`
 - `description`
@@ -78,93 +71,175 @@ Phase 1 - Systems Landscape.
 - `updatedAt`
 - `sourceSystemId`
 - `targetSystemId`
+- `sourceHandleId` optional canvas anchor used for the relation start point
+- `targetHandleId` optional canvas anchor used for the relation end point
 - `type`
 - `direction`
-- `kind` (legacy alias)
+- `kind`
 
-`type`:
-- `http`
-- `db`
-- `file`
-- `queue`
-- `config`
-- `stored-proc`
-- `manual`
+Relation creation defaults in the canvas-first editor:
+- source and target are chosen visually on the canvas;
+- the canvas stores relation anchor sides when they are available;
+- a new relation defaults to `name = "Новая связь"`;
+- `type = manual`;
+- `direction = forward`;
+- `description = ""`.
 
-`direction`:
-- `forward`
-- `bidirectional`
+### Note
+Generic note attached to a project or system.
 
-Правила:
-- связь всегда ссылается на существующие `System`;
-- graph view отображает направленные edges;
-- `type` используется как пользовательский классификатор;
-- `direction` задает семантику стрелки;
-- `kind` оставлен как backward-compatible alias для старых файлов.
-
-## Note
-Заметка или текстовое пояснение к проекту.
-
-Поля:
+Fields:
 - `id`
 - `name`
 - `description`
 - `metadata`
 - `createdAt`
 - `updatedAt`
+- `tags`
 
-Правила:
-- note хранит свободный текст;
-- на текущем этапе не обязана быть жестко связана с другими сущностями.
+### Tag
+Reusable label entity.
 
-## Tag
-Легковесная метка для группировки и фильтрации.
-
-Поля:
+Fields:
 - `id`
 - `name`
 - `description`
 - `metadata`
 - `createdAt`
 - `updatedAt`
-- `color` optional
+- `color`
 
-Правила:
-- теги остаются простыми и переиспользуемыми;
-- система может хранить список строковых тегов для быстрого редактирования;
-- отдельные сценарии управления каталогом тегов можно расширять позже.
+## System Passport Sub-Entities
+
+### SystemDoc
+- `id`
+- `createdAt`
+- `updatedAt`
+- `title`
+- `content`
+
+### BackendInfo
+- `solutionPath`
+- `projectPaths`
+- `techStack`
+- `entryPoints`
+- `backgroundServices`
+- `comments`
+
+### ApiEndpoint
+- `id`
+- `createdAt`
+- `updatedAt`
+- `name`
+- `method`
+- `route`
+- `description`
+- `requestSummary`
+- `responseSummary`
+- `authRequired`
+- `tags`
+
+### DatabaseInfo
+- `id`
+- `createdAt`
+- `updatedAt`
+- `name`
+- `engine`
+- `description`
+- `hostOrServer`
+- `databaseName`
+- `schemas`
+- `connectionConfigId`
+- `connectionConfigKey`
+- `purpose`
+- `environment`
+- `owner`
+- `backupNotes`
+- `accessNotes`
+- `notes`
+
+### StoredProcedureInfo
+- `id`
+- `createdAt`
+- `updatedAt`
+- `name`
+- `linkedDatabaseId`
+- `linkedDatabaseName`
+- `description`
+- `parametersSummary`
+- `resultSummary`
+- `usageType`
+- `calledBy`
+- `riskLevel`
+- `notes`
+
+### JobInfo
+- `id`
+- `createdAt`
+- `updatedAt`
+- `name`
+- `type`
+- `schedule`
+- `description`
+- `criticality`
+- `status`
+- `runsOn`
+- `triggerType`
+- `relatedSystems`
+- `relatedDatabases`
+- `relatedProcedures`
+- `relatedConfigs`
+- `failureImpact`
+- `recoveryNotes`
+- `loggingNotes`
+- `owner`
+- `notes`
+
+### ConfigEntry
+- `id`
+- `createdAt`
+- `updatedAt`
+- `key`
+- `description`
+- `environment`
+- `required`
+- `secret`
+- `sampleValue`
+- `source`
+- `category`
+- `usedBy`
+- `formatHint`
+- `defaultValueExample`
+- `notes`
+
+### IntegrationInfo
+- `id`
+- `createdAt`
+- `updatedAt`
+- `name`
+- `targetSystemId`
+- `targetDisplayName`
+- `protocol`
+- `direction`
+- `endpointOrPath`
+- `operationName`
+- `description`
+- `payloadSummary`
+- `authType`
+- `relatedConfigs`
+- `relatedApis`
+- `failureImpact`
+- `retryBehavior`
+- `timeoutNotes`
+- `criticality`
+- `notes`
 
 ## File Format
-Формат проекта: `.archkit`
 
-Текущая JSON-структура:
-```json
-{
-  "formatVersion": 2,
-  "project": {
-    "...": "..."
-  }
-}
-```
+`.archkit` remains a versioned JSON document with `formatVersion`.
 
-Правила:
-- `formatVersion` обязателен;
-- новые файлы сохраняются как `formatVersion: 2`;
-- загрузка старых файлов `formatVersion: 1` поддерживается через defaults;
-- формат должен оставаться вручную диагностируемым;
-- backward-compatible migration path должен использоваться там, где это разумно.
-
-## Future Expansion
-Следующие сущности остаются зарезервированными для поздних фаз:
-- `ApiEndpoint`
-- `Database`
-- `StoredProcedure`
-- `Job`
-- `ConfigEntry`
-- `ExternalDependency`
-- `FileLocation`
-- `Owner`
-- `Risk`
-- `EnvironmentInfo`
-
-Эти сущности не должны усложнять Phase 1 domain model без необходимости.
+Rules:
+- the file should remain human-readable;
+- version upgrades should be backward-compatible where practical;
+- manual diagnostics must remain possible;
+- UI-specific navigation state must not be persisted in the file.

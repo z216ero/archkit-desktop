@@ -53,23 +53,26 @@ async function findFreePort(startPort = 5173, endPort = 5199) {
   throw new Error(`No free port found between ${startPort} and ${endPort}`);
 }
 
-async function waitForHttp(url, timeoutMs = 30000) {
+async function waitForHttp(urls, timeoutMs = 30000) {
   const startedAt = Date.now();
+  const candidates = Array.isArray(urls) ? urls : [urls];
 
   while (Date.now() - startedAt < timeoutMs) {
-    try {
-      const response = await fetch(url);
-      if (response.ok) {
-        return;
+    for (const url of candidates) {
+      try {
+        const response = await fetch(url);
+        if (response.ok) {
+          return url;
+        }
+      } catch {
+        // Keep polling until the renderer dev server is ready.
       }
-    } catch {
-      // Keep polling until the renderer dev server is ready.
     }
 
     await delay(500);
   }
 
-  throw new Error(`Timed out waiting for ${url}`);
+  throw new Error(`Timed out waiting for ${candidates.join(' or ')}`);
 }
 
 function cleanup() {
@@ -92,14 +95,15 @@ process.on('SIGTERM', () => {
 
 async function main() {
   const port = await findFreePort();
-  const devServerUrl = `http://127.0.0.1:${port}`;
+  const localHostUrl = `http://localhost:${port}`;
+  const loopbackUrl = `http://127.0.0.1:${port}`;
 
-  const renderer = spawnProcess('npm', ['run', 'dev:renderer', '--', '--port', String(port), '--strictPort', 'true']);
+  const renderer = spawnProcess('npm', ['run', 'dev:renderer', '--', '--host', '127.0.0.1', '--port', String(port), '--strictPort', 'true']);
   const initialBuild = spawnProcess('npm', ['run', 'build:node']);
   await waitForExit(initialBuild);
 
   const nodeWatcher = spawnProcess('npm', ['run', 'dev:node']);
-  await waitForHttp(devServerUrl);
+  const devServerUrl = await waitForHttp([loopbackUrl, localHostUrl]);
 
   const electron = spawnProcess('npm', ['run', 'electron:dev'], {
     env: {

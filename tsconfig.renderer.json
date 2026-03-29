@@ -22,7 +22,7 @@
     "src/shared/errors.ts",
     "src/shared/factory.ts",
     "src/shared/project-service.ts",
-    "src/shared/scanner.ts"
+    "src/shared/workspace.ts"
   ],
   "exclude": ["dist", "node_modules"]
 }

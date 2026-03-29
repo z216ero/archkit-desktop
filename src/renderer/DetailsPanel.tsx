@@ -1,452 +1,288 @@
-import { useEffect, useMemo, useState } from 'react';
-import { RELATION_DIRECTIONS, RELATION_TYPES, SYSTEM_TYPES } from '../shared/domain';
-import { systemTypeLabels, relationTypeLabels } from './graph-utils';
+﻿import { RELATION_DIRECTIONS, RELATION_TYPES, SYSTEM_TYPES, type RelationDirection, type RelationType, type SystemType } from '../shared/domain';
+import { resolveSystemName } from '../shared/system-service';
+import { relationTypeLabels, systemTypeLabels } from './graph-utils';
 import { useAppStore } from './store';
 
-function SystemDetailsSection() {
+function DraftConnectionInspector() {
+  const draft = useAppStore((state) => state.connectionDraft);
+  const cancelConnectionDraft = useAppStore((state) => state.cancelConnectionDraft);
+
+  if (!draft) {
+    return null;
+  }
+
+  return (
+    <section className="details-block details-block--soft">
+      <div className="eyebrow">РЎРѕР·РґР°РЅРёРµ СЃРІСЏР·Рё</div>
+      <h3>Р’С‹Р±РµСЂРёС‚Рµ С†РµР»СЊ РЅР° canvas</h3>
+      <div className="kv-list">
+        <div>
+          <span>РСЃС‚РѕС‡РЅРёРє</span>
+          <strong>{draft.sourceSystemName}</strong>
+        </div>
+      </div>
+      <div className="details-actions">
+        <button type="button" className="ghost" onClick={cancelConnectionDraft}>
+          РћС‚РјРµРЅРёС‚СЊ
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function MultiSelectionInspector() {
+  const project = useAppStore((state) => state.currentProject);
+  const selectedSystemIds = useAppStore((state) => state.selectedSystemIds);
+  const selectSystem = useAppStore((state) => state.selectSystem);
+
+  if (selectedSystemIds.length < 2 || !project) {
+    return null;
+  }
+
+  const selectedSystems = project.systems.filter((system) => selectedSystemIds.includes(system.id));
+
+  return (
+    <section className="details-block details-block--soft">
+      <div className="eyebrow">РњРЅРѕР¶РµСЃС‚РІРµРЅРЅС‹Р№ РІС‹Р±РѕСЂ</div>
+      <h3>Р’С‹Р±СЂР°РЅРѕ {selectedSystemIds.length} СЃРёСЃС‚РµРј</h3>
+      <div className="kv-list">
+        <div>
+          <span>РЎРёСЃС‚РµРјС‹</span>
+          <strong>{selectedSystems.slice(0, 3).map((system) => system.name).join(', ')}</strong>
+        </div>
+      </div>
+      <div className="details-actions">
+        <button type="button" className="ghost" onClick={() => selectSystem(selectedSystemIds[0] ?? null)}>
+          РћСЃС‚Р°РІРёС‚СЊ С‚РѕР»СЊРєРѕ РїРµСЂРІСѓСЋ
+        </button>
+        <button type="button" className="ghost" onClick={() => selectSystem(null)}>
+          РЎРЅСЏС‚СЊ РІС‹Р±РѕСЂ
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function EmptyInspector() {
+  return (
+    <div className="empty-state">
+      <strong>РќРёС‡РµРіРѕ РЅРµ РІС‹Р±СЂР°РЅРѕ</strong>
+      <span>Р’С‹Р±РµСЂРёС‚Рµ СЃРёСЃС‚РµРјСѓ РёР»Рё СЃРІСЏР·СЊ РЅР° canvas. Р”Р»СЏ РґРµР№СЃС‚РІРёР№ РёСЃРїРѕР»СЊР·СѓР№С‚Рµ РџРљРњ РїРѕ СЌР»РµРјРµРЅС‚Сѓ РёР»Рё РїРѕ РїСѓСЃС‚РѕРјСѓ РјРµСЃС‚Сѓ.</span>
+    </div>
+  );
+}
+
+function SystemInspector() {
   const project = useAppStore((state) => state.currentProject);
   const selectedSystemId = useAppStore((state) => state.selectedSystemId);
   const editSystem = useAppStore((state) => state.editSystem);
   const removeSystem = useAppStore((state) => state.removeSystem);
-  const [tagsText, setTagsText] = useState('');
+  const openSystemTab = useAppStore((state) => state.openSystemTab);
+  const beginConnectionFromSelection = useAppStore((state) => state.beginConnectionFromSelection);
+  const selectSystem = useAppStore((state) => state.selectSystem);
 
-  const selectedSystem = project?.systems.find((system) => system.id === selectedSystemId) ?? null;
+  const system = project?.systems.find((item) => item.id === selectedSystemId) ?? null;
 
-  useEffect(() => {
-    setTagsText(selectedSystem?.tags.join(', ') ?? '');
-  }, [selectedSystem?.id, selectedSystem?.tags]);
-
-  if (!selectedSystem) {
+  if (!system) {
     return null;
   }
 
   return (
     <>
-      <h3>{selectedSystem.name}</h3>
-      <div className="details-actions">
-        <button
-          type="button"
-          className="danger"
-          onClick={() => {
-            if (window.confirm(`Удалить систему "${selectedSystem.name}"?`)) {
-              removeSystem(selectedSystem.id);
-            }
-          }}
-        >
-          Удалить систему
-        </button>
-      </div>
-      <div className="kv-list">
-        <div>
-          <span>Идентификатор</span>
-          <strong>{selectedSystem.id}</strong>
+      <section className="details-block">
+        <div className="details-header">
+          <div>
+            <div className="eyebrow">РЎРёСЃС‚РµРјР°</div>
+            <h3>{system.name}</h3>
+          </div>
+          <div className="details-actions details-actions--stacked">
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => {
+                selectSystem(system.id);
+                beginConnectionFromSelection(system.id);
+              }}
+            >
+              РЎРѕР·РґР°С‚СЊ СЃРІСЏР·СЊ
+            </button>
+            <button type="button" className="ghost" onClick={() => openSystemTab(system.id)}>
+              РћС‚РєСЂС‹С‚СЊ РїР°СЃРїРѕСЂС‚
+            </button>
+            <button type="button" className="ghost" onClick={() => openSystemTab(system.id, 'docs')}>
+              Р”РѕРєСѓРјРµРЅС‚С‹
+            </button>
+            <button
+              type="button"
+              className="danger"
+              onClick={() => {
+                if (window.confirm(`РЈРґР°Р»РёС‚СЊ СЃРёСЃС‚РµРјСѓ "${system.name}"?`)) {
+                  removeSystem(system.id);
+                }
+              }}
+            >
+              РЈРґР°Р»РёС‚СЊ СЃРёСЃС‚РµРјСѓ
+            </button>
+          </div>
         </div>
-        <div>
-          <span>Создана</span>
-          <strong>{new Date(selectedSystem.createdAt).toLocaleString()}</strong>
-        </div>
-        <div>
-          <span>Обновлена</span>
-          <strong>{new Date(selectedSystem.updatedAt).toLocaleString()}</strong>
-        </div>
-        <div>
-          <span>Позиция</span>
-          <strong>
-            {Math.round(selectedSystem.position.x)}, {Math.round(selectedSystem.position.y)}
-          </strong>
-        </div>
-      </div>
 
-      <label htmlFor="system-name">Название</label>
-      <input
-        id="system-name"
-        type="text"
-        value={selectedSystem.name}
-        onChange={(event) => editSystem(selectedSystem.id, { name: event.target.value })}
-      />
+        <label htmlFor="system-name">РќР°Р·РІР°РЅРёРµ</label>
+        <input id="system-name" type="text" value={system.name} onChange={(event) => editSystem(system.id, { name: event.target.value })} />
 
-      <label htmlFor="system-description">Описание</label>
-      <textarea
-        id="system-description"
-        value={selectedSystem.description}
-        onChange={(event) => editSystem(selectedSystem.id, { description: event.target.value })}
-        rows={5}
-      />
+        <label htmlFor="system-description">РћРїРёСЃР°РЅРёРµ</label>
+        <textarea
+          id="system-description"
+          value={system.description}
+          onChange={(event) => editSystem(system.id, { description: event.target.value })}
+          rows={4}
+        />
 
-      <label htmlFor="system-type">Тип</label>
-      <select
-        id="system-type"
-        value={selectedSystem.type}
-        onChange={(event) => editSystem(selectedSystem.id, { type: event.target.value as (typeof SYSTEM_TYPES)[number] })}
-      >
-        {SYSTEM_TYPES.map((type) => (
-          <option key={type} value={type}>
-            {systemTypeLabels[type]}
-          </option>
-        ))}
-      </select>
+        <label htmlFor="system-type">РўРёРї</label>
+        <select id="system-type" value={system.type} onChange={(event) => editSystem(system.id, { type: event.target.value as SystemType })}>
+          {SYSTEM_TYPES.map((type) => (
+            <option key={type} value={type}>
+              {systemTypeLabels[type]}
+            </option>
+          ))}
+        </select>
 
-      <label htmlFor="system-tags">Теги</label>
-      <input
-        id="system-tags"
-        type="text"
-        value={tagsText}
-        onChange={(event) => {
-          const value = event.target.value;
-          setTagsText(value);
-          editSystem(selectedSystem.id, {
-            tags: value
-              .split(',')
-              .map((tag) => tag.trim())
-              .filter(Boolean),
-          });
-        }}
-        placeholder="backend, платежи, legacy"
-      />
+        <label htmlFor="system-tags">РўРµРіРё</label>
+        <input
+          id="system-tags"
+          type="text"
+          value={system.tags.join(', ')}
+          onChange={(event) =>
+            editSystem(system.id, {
+              tags: event.target.value
+                .split(',')
+                .map((tag) => tag.trim())
+                .filter(Boolean),
+            })
+          }
+          placeholder="backend, РїР»Р°С‚РµР¶Рё, legacy"
+        />
+      </section>
     </>
   );
 }
 
-function RelationDetailsSection() {
+function RelationInspector() {
   const project = useAppStore((state) => state.currentProject);
   const selectedRelationId = useAppStore((state) => state.selectedRelationId);
   const editRelation = useAppStore((state) => state.editRelation);
   const removeRelation = useAppStore((state) => state.removeRelation);
 
-  const selectedRelation = project?.relations.find((relation) => relation.id === selectedRelationId) ?? null;
-
-  const systems = project?.systems ?? [];
-  const systemOptions = useMemo(
-    () =>
-      systems.map((system) => ({
-        id: system.id,
-        label: system.name,
-      })),
-    [systems],
-  );
-
-  if (!selectedRelation || !project) {
+  const relation = project?.relations.find((item) => item.id === selectedRelationId) ?? null;
+  if (!relation || !project) {
     return null;
   }
 
+  const sourceSystemName = resolveSystemName(project, relation.sourceSystemId) || relation.sourceSystemId;
+  const targetSystemName = resolveSystemName(project, relation.targetSystemId) || relation.targetSystemId;
+
   return (
     <>
-      <h3>{selectedRelation.name}</h3>
-      <div className="details-actions">
-        <button
-          type="button"
-          className="danger"
-          onClick={() => {
-            if (window.confirm(`Удалить связь "${selectedRelation.name}"?`)) {
-              removeRelation(selectedRelation.id);
-            }
-          }}
+      <section className="details-block">
+        <div className="details-header">
+          <div>
+            <div className="eyebrow">РЎРІСЏР·СЊ</div>
+            <h3>{relation.name}</h3>
+          </div>
+          <div className="details-actions details-actions--stacked">
+            <button
+              type="button"
+              className="ghost"
+              onClick={() =>
+                editRelation(relation.id, {
+                  direction: relation.direction === 'forward' ? 'bidirectional' : 'forward',
+                })
+              }
+            >
+              РЎРјРµРЅРёС‚СЊ РЅР°РїСЂР°РІР»РµРЅРёРµ
+            </button>
+            <button
+              type="button"
+              className="danger"
+              onClick={() => {
+                if (window.confirm(`РЈРґР°Р»РёС‚СЊ СЃРІСЏР·СЊ "${relation.name}"?`)) {
+                  removeRelation(relation.id);
+                }
+              }}
+            >
+              РЈРґР°Р»РёС‚СЊ СЃРІСЏР·СЊ
+            </button>
+          </div>
+        </div>
+
+        <label htmlFor="relation-name">РџРѕРґРїРёСЃСЊ</label>
+        <input id="relation-name" type="text" value={relation.name} onChange={(event) => editRelation(relation.id, { name: event.target.value })} />
+
+        <label htmlFor="relation-description">РћРїРёСЃР°РЅРёРµ</label>
+        <textarea
+          id="relation-description"
+          value={relation.description}
+          onChange={(event) => editRelation(relation.id, { description: event.target.value })}
+          rows={3}
+        />
+
+        <label htmlFor="relation-type">РўРёРї СЃРІСЏР·Рё</label>
+        <select id="relation-type" value={relation.type} onChange={(event) => editRelation(relation.id, { type: event.target.value as RelationType })}>
+          {RELATION_TYPES.map((type) => (
+            <option key={type} value={type}>
+              {relationTypeLabels[type]}
+            </option>
+          ))}
+        </select>
+
+        <label htmlFor="relation-direction">РќР°РїСЂР°РІР»РµРЅРёРµ</label>
+        <select
+          id="relation-direction"
+          value={relation.direction}
+          onChange={(event) => editRelation(relation.id, { direction: event.target.value as RelationDirection })}
         >
-          Удалить связь
-        </button>
-      </div>
-      <div className="kv-list">
-        <div>
-          <span>Идентификатор</span>
-          <strong>{selectedRelation.id}</strong>
+          {RELATION_DIRECTIONS.map((direction) => (
+            <option key={direction} value={direction}>
+              {direction === 'bidirectional' ? 'Р”РІСѓРЅР°РїСЂР°РІР»РµРЅРЅРѕРµ' : 'РћС‚ РёСЃС‚РѕС‡РЅРёРєР° Рє С†РµР»Рё'}
+            </option>
+          ))}
+        </select>
+      </section>
+
+      <section className="details-block details-block--soft">
+        <div className="eyebrow">РЎРІСЏР·Р°РЅРЅС‹Рµ СЃРёСЃС‚РµРјС‹</div>
+        <div className="kv-list">
+          <div>
+            <span>РСЃС‚РѕС‡РЅРёРє</span>
+            <strong>{sourceSystemName}</strong>
+          </div>
+          <div>
+            <span>Р¦РµР»СЊ</span>
+            <strong>{targetSystemName}</strong>
+          </div>
         </div>
-        <div>
-          <span>Тип</span>
-          <strong>{relationTypeLabels[selectedRelation.type]}</strong>
-        </div>
-        <div>
-          <span>Направление</span>
-          <strong>{selectedRelation.direction === 'bidirectional' ? 'Двунаправленное' : 'От источника к цели'}</strong>
-        </div>
-        <div>
-          <span>Источник</span>
-          <strong>{selectedRelation.sourceSystemId}</strong>
-        </div>
-        <div>
-          <span>Цель</span>
-          <strong>{selectedRelation.targetSystemId}</strong>
-        </div>
-      </div>
-
-      <label htmlFor="relation-name">Подпись</label>
-      <input
-        id="relation-name"
-        type="text"
-        value={selectedRelation.name}
-        onChange={(event) => editRelation(selectedRelation.id, { name: event.target.value })}
-      />
-
-      <label htmlFor="relation-description">Описание</label>
-      <textarea
-        id="relation-description"
-        value={selectedRelation.description}
-        onChange={(event) => editRelation(selectedRelation.id, { description: event.target.value })}
-        rows={4}
-      />
-
-      <label htmlFor="relation-type">Тип связи</label>
-      <select
-        id="relation-type"
-        value={selectedRelation.type}
-        onChange={(event) => editRelation(selectedRelation.id, { type: event.target.value as (typeof RELATION_TYPES)[number] })}
-      >
-        {RELATION_TYPES.map((type) => (
-          <option key={type} value={type}>
-            {relationTypeLabels[type]}
-          </option>
-        ))}
-      </select>
-
-      <label htmlFor="relation-direction">Направление</label>
-      <select
-        id="relation-direction"
-        value={selectedRelation.direction}
-        onChange={(event) =>
-          editRelation(selectedRelation.id, { direction: event.target.value as (typeof RELATION_DIRECTIONS)[number] })
-        }
-      >
-        <option value="forward">От источника к цели</option>
-        <option value="bidirectional">Двунаправленное</option>
-      </select>
-
-      <label htmlFor="relation-source">Источник</label>
-      <select
-        id="relation-source"
-        value={selectedRelation.sourceSystemId}
-        onChange={(event) => editRelation(selectedRelation.id, { sourceSystemId: event.target.value })}
-      >
-        {systemOptions.map((option) => (
-          <option key={option.id} value={option.id}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-
-      <label htmlFor="relation-target">Цель</label>
-      <select
-        id="relation-target"
-        value={selectedRelation.targetSystemId}
-        onChange={(event) => editRelation(selectedRelation.id, { targetSystemId: event.target.value })}
-      >
-        {systemOptions.map((option) => (
-          <option key={option.id} value={option.id}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-    </>
-  );
-}
-
-function ProjectDetailsSection() {
-  const project = useAppStore((state) => state.currentProject);
-
-  if (!project) {
-    return null;
-  }
-
-  return (
-    <>
-      <h3>Метаданные проекта</h3>
-      <div className="kv-list">
-        <div>
-          <span>Идентификатор</span>
-          <strong>{project.id}</strong>
-        </div>
-        <div>
-          <span>Создан</span>
-          <strong>{new Date(project.createdAt).toLocaleString()}</strong>
-        </div>
-        <div>
-          <span>Обновлён</span>
-          <strong>{new Date(project.updatedAt).toLocaleString()}</strong>
-        </div>
-        <div>
-          <span>Систем</span>
-          <strong>{project.systems.length}</strong>
-        </div>
-        <div>
-          <span>Связей</span>
-          <strong>{project.relations.length}</strong>
-        </div>
-      </div>
-      <p className="subtle">
-        Формат `.archkit` уже хранит позиции систем и готов к добавлению фильтров, доменов и дополнительных представлений.
-      </p>
-    </>
-  );
-}
-
-function CreateRelationSection() {
-  const project = useAppStore((state) => state.currentProject);
-  const selectedSystemId = useAppStore((state) => state.selectedSystemId);
-  const createRelation = useAppStore((state) => state.createRelation);
-  const systems = project?.systems ?? [];
-  const [name, setName] = useState('Новая связь');
-  const [description, setDescription] = useState('');
-  const [type, setType] = useState<(typeof RELATION_TYPES)[number]>('manual');
-  const [direction, setDirection] = useState<(typeof RELATION_DIRECTIONS)[number]>('forward');
-  const [sourceSystemId, setSourceSystemId] = useState('');
-  const [targetSystemId, setTargetSystemId] = useState('');
-
-  useEffect(() => {
-    if (systems.length < 2) {
-      return;
-    }
-
-    const source = selectedSystemId && systems.some((system) => system.id === selectedSystemId)
-      ? selectedSystemId
-      : systems[0].id;
-    const target = systems.find((system) => system.id !== source)?.id ?? systems[1].id;
-
-    setSourceSystemId(source);
-    setTargetSystemId(target);
-  }, [project?.systems, selectedSystemId]);
-
-  if (!project) {
-    return null;
-  }
-
-  return (
-    <>
-      <h3>Создание связи</h3>
-      <label htmlFor="relation-create-source">Источник</label>
-      <select
-        id="relation-create-source"
-        value={sourceSystemId}
-        onChange={(event) => setSourceSystemId(event.target.value)}
-        disabled={systems.length < 2}
-      >
-        {systems.map((system) => (
-          <option key={system.id} value={system.id}>
-            {system.name}
-          </option>
-        ))}
-      </select>
-
-      <label htmlFor="relation-create-target">Цель</label>
-      <select
-        id="relation-create-target"
-        value={targetSystemId}
-        onChange={(event) => setTargetSystemId(event.target.value)}
-        disabled={systems.length < 2}
-      >
-        {systems.map((system) => (
-          <option key={system.id} value={system.id}>
-            {system.name}
-          </option>
-        ))}
-      </select>
-
-      <label htmlFor="relation-create-name">Подпись</label>
-      <input id="relation-create-name" type="text" value={name} onChange={(event) => setName(event.target.value)} />
-
-      <label htmlFor="relation-create-type">Тип связи</label>
-      <select id="relation-create-type" value={type} onChange={(event) => setType(event.target.value as (typeof RELATION_TYPES)[number])}>
-        {RELATION_TYPES.map((relationType) => (
-          <option key={relationType} value={relationType}>
-            {relationTypeLabels[relationType]}
-          </option>
-        ))}
-      </select>
-
-      <label htmlFor="relation-create-direction">Направление</label>
-      <select
-        id="relation-create-direction"
-        value={direction}
-        onChange={(event) => setDirection(event.target.value as (typeof RELATION_DIRECTIONS)[number])}
-      >
-        <option value="forward">От источника к цели</option>
-        <option value="bidirectional">Двунаправленное</option>
-      </select>
-
-      <label htmlFor="relation-create-description">Описание</label>
-      <textarea
-        id="relation-create-description"
-        value={description}
-        onChange={(event) => setDescription(event.target.value)}
-        rows={4}
-      />
-
-      <button
-        type="button"
-        onClick={() => {
-          if (!sourceSystemId || !targetSystemId || sourceSystemId === targetSystemId) {
-            return;
-          }
-
-          createRelation({
-            name,
-            description,
-            type,
-            direction,
-            sourceSystemId,
-            targetSystemId,
-          });
-          setName('Новая связь');
-          setDescription('');
-          setType('manual');
-          setDirection('forward');
-        }}
-        disabled={!project || systems.length < 2}
-      >
-        Создать связь
-      </button>
+      </section>
     </>
   );
 }
 
 export function DetailsPanel() {
-  const project = useAppStore((state) => state.currentProject);
+  const draft = useAppStore((state) => state.connectionDraft);
   const selectedSystemId = useAppStore((state) => state.selectedSystemId);
+  const selectedSystemIds = useAppStore((state) => state.selectedSystemIds);
   const selectedRelationId = useAppStore((state) => state.selectedRelationId);
-  const updateProjectName = useAppStore((state) => state.updateProjectName);
-  const updateProjectDescription = useAppStore((state) => state.updateProjectDescription);
-  const createRelation = useAppStore((state) => state.createRelation);
-
-  const selectedSystem = project?.systems.find((system) => system.id === selectedSystemId) ?? null;
-  const selectedRelation = project?.relations.find((relation) => relation.id === selectedRelationId) ?? null;
+  const hasMultiSelection = selectedSystemIds.length > 1;
 
   return (
     <aside className="details-panel">
       <div className="list-header">
-        <h2>Детали</h2>
-        <span className="subtle">{selectedSystem ? 'Система' : selectedRelation ? 'Связь' : 'Проект'}</span>
+        <h2>Инспектор</h2>
+        <span className="subtle">{draft ? 'Создание связи' : hasMultiSelection ? `Выбрано ${selectedSystemIds.length} систем` : selectedSystemId ? 'Система' : selectedRelationId ? 'Связь' : 'Свойства'}</span>
       </div>
-
-      <section className="details-block">
-        <label htmlFor="project-name">Название проекта</label>
-        <input
-          id="project-name"
-          type="text"
-          value={project?.name ?? ''}
-          onChange={(event) => updateProjectName(event.target.value)}
-          placeholder="Безымянный проект"
-        />
-
-        <label htmlFor="project-description">Описание проекта</label>
-        <textarea
-          id="project-description"
-          value={project?.description ?? ''}
-          onChange={(event) => updateProjectDescription(event.target.value)}
-          placeholder="Опишите карту архитектуры, область применения или ответственность команды."
-          rows={6}
-        />
-      </section>
-
-      <section className="details-block">
-        {selectedSystem ? (
-          <SystemDetailsSection />
-        ) : selectedRelation ? (
-          <RelationDetailsSection />
-        ) : (
-          <ProjectDetailsSection />
-        )}
-      </section>
-
-      <section className="details-block">
-        <CreateRelationSection />
-      </section>
+      {draft ? <DraftConnectionInspector /> : null}
+      {hasMultiSelection ? <MultiSelectionInspector /> : null}
+      {!hasMultiSelection && selectedSystemId ? <SystemInspector /> : null}
+      {selectedRelationId ? <RelationInspector /> : null}
+      {!draft && !hasMultiSelection && !selectedSystemId && !selectedRelationId ? <EmptyInspector /> : null}
     </aside>
   );
 }

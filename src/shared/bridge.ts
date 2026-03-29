@@ -5,6 +5,15 @@ export interface DialogResult {
   filePath: string | null;
 }
 
+export interface AppCloseRequest {
+  requestId: string;
+}
+
+export interface AppCloseResponse {
+  requestId: string;
+  allowClose: boolean;
+}
+
 export interface ProjectRepositoryValidationResult {
   success: boolean;
   issues: string[];
@@ -12,9 +21,14 @@ export interface ProjectRepositoryValidationResult {
 }
 
 export interface ArchkitPreloadApi {
+  app: {
+    onCloseRequest: (listener: (payload: AppCloseRequest) => void) => () => void;
+    respondToCloseRequest: (payload: AppCloseResponse) => Promise<boolean>;
+  };
   dialogs: {
     openProject: () => Promise<DialogResult>;
     saveProject: () => Promise<DialogResult>;
+    selectDirectory: (defaultPath?: string) => Promise<DialogResult>;
   };
   fs: {
     readTextFile: (filePath: string) => Promise<string>;

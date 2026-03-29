@@ -60,6 +60,23 @@ export function registerIpcHandlers() {
     };
   });
 
+  ipcMain.handle('dialog:select-directory', async (_, defaultPath?: string) => {
+    const result = await dialog.showOpenDialog({
+      title: 'Выбрать папку для локального сканирования',
+      defaultPath,
+      properties: ['openDirectory'],
+    });
+
+    if (result.canceled || result.filePaths.length === 0) {
+      return { canceled: true, filePath: null };
+    }
+
+    return {
+      canceled: false,
+      filePath: result.filePaths[0] ?? null,
+    };
+  });
+
   ipcMain.handle('fs:read-text-file', async (_, filePath: string) => {
     return fileSystem.readTextFile(filePath);
   });

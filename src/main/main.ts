@@ -1,6 +1,35 @@
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, ipcMain } from 'electron';
 import path from 'path';
+import type { AppCloseResponse } from '../shared/bridge';
 import { registerIpcHandlers, toSerializableError } from './ipc';
+
+const windowsAwaitingClose = new Map<number, string>();
+const windowsAllowedToClose = new Set<number>();
+
+function registerWindowCloseFlow(window: BrowserWindow) {
+  window.on('close', (event) => {
+    if (windowsAllowedToClose.has(window.id)) {
+      windowsAllowedToClose.delete(window.id);
+      return;
+    }
+
+    if (windowsAwaitingClose.has(window.id)) {
+      event.preventDefault();
+      return;
+    }
+
+    event.preventDefault();
+
+    const requestId = `${window.id}:${Date.now()}`;
+    windowsAwaitingClose.set(window.id, requestId);
+    window.webContents.send('app:close-request', { requestId });
+  });
+
+  window.on('closed', () => {
+    windowsAwaitingClose.delete(window.id);
+    windowsAllowedToClose.delete(window.id);
+  });
+}
 
 function createMainWindow() {
   const window = new BrowserWindow({
@@ -23,14 +52,36 @@ function createMainWindow() {
   if (devServerUrl) {
     void window.loadURL(devServerUrl);
     window.webContents.openDevTools({ mode: 'detach' });
+    registerWindowCloseFlow(window);
     return;
   }
 
   void window.loadFile(path.join(__dirname, '../renderer/index.html'));
+  registerWindowCloseFlow(window);
 }
 
 async function bootstrap() {
   registerIpcHandlers();
+
+  ipcMain.handle('app:close-response', async (_, payload: AppCloseResponse) => {
+    const targetWindow = BrowserWindow.getAllWindows().find(
+      (window) => windowsAwaitingClose.get(window.id) === payload.requestId,
+    );
+
+    if (!targetWindow) {
+      return false;
+    }
+
+    windowsAwaitingClose.delete(targetWindow.id);
+
+    if (!payload.allowClose) {
+      return true;
+    }
+
+    windowsAllowedToClose.add(targetWindow.id);
+    targetWindow.close();
+    return true;
+  });
 
   await app.whenReady();
   app.setAppUserModelId('com.archkit.desktop');

@@ -52,6 +52,11 @@ npm run typecheck
 npm test
 ```
 
+`npm test` включает:
+- format и project-tree tests;
+- application command dispatcher tests;
+- internal MCP adapter tests.
+
 ## Output
 - `dist/electron` — compiled Electron/main/preload/shared output
 - `dist/renderer` — Vite renderer build

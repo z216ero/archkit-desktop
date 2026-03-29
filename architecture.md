@@ -1,147 +1,141 @@
 # Architecture
 
-## Current Phase
-Phase 1 - Systems Landscape.
+## Current Direction
+Phase 4 - MCP-compatible Command Layer.
 
-На этом этапе архитектура должна поддерживать:
-- Electron shell;
-- React renderer;
-- безопасный preload bridge;
-- shared domain/model layer;
-- persistence layer для `.archkit`;
-- Zustand state;
-- graph layer на React Flow;
-- отдельные CRUD services для систем и связей.
+The product is now centered on three flows:
+- manual modeling in the UI;
+- external AI analysis of repositories through GitHub MCP and Context7 MCP;
+- controlled mutation of the desktop project through typed commands and an internal MCP-like adapter.
 
-## Layers
+The landscape editor is now canvas-first:
+- the canvas is the primary interaction surface;
+- the right panel is a state-driven inspector;
+- there is a single persistent interaction mode;
+- actions are exposed through mouse interaction and context menus;
+- relation creation is driven from canvas interaction instead of a permanent form.
+
+## Layering
 
 ### Main Process
-Отвечает за:
-- создание окна;
-- регистрацию IPC handlers;
-- доступ к файловой системе;
-- native dialogs;
-- persistence repository.
+Responsibilities:
+- window lifecycle;
+- IPC handlers for file dialogs and persistence;
+- safe filesystem access;
+- project repository loading and saving.
 
-Main process не должен содержать UI state или React-логику.
+Main process does not own UI state and does not talk to React directly.
 
 ### Preload
-Отвечает за:
-- безопасный bridge между renderer и main;
-- ограниченное API в `window.archkit`;
-- изоляцию renderer от прямого доступа к `fs`.
+Responsibilities:
+- expose a narrow `window.archkit` bridge;
+- keep renderer isolated from direct `fs` access;
+- provide project/load/save and dialog APIs only.
 
-Preload не должен содержать доменную бизнес-логику.
+### Shared Application Layer
+Responsibilities:
+- domain entities and Zod schemas;
+- project factory and repository logic;
+- system/relation services;
+- application command definitions and dispatcher;
+- MCP adapter registry and executor;
+- reusable tree/navigation helpers.
+
+This layer must stay renderer-agnostic and Electron-agnostic where possible.
 
 ### Renderer
-Отвечает за:
-- shell интерфейса;
-- graph canvas;
-- sidebar navigation;
-- details panel;
-- вызовы bridge API для загрузки и сохранения;
-- пользовательское редактирование систем и связей.
+Responsibilities:
+- shell layout;
+- sidebar tree explorer;
+- landscape canvas;
+- canvas interaction and context menus;
+- selection-aware inspector panel;
+- system details tabs;
+- local UI session state;
+- command dispatch for user actions.
 
-Renderer не должен читать и писать файлы напрямую.
+Renderer never mutates persisted domain state directly when a command path exists.
 
-### Shared
-Содержит:
-- доменные типы;
-- Zod schemas;
-- factory helpers;
-- project persistence helpers;
-- SystemService и RelationService;
-- bridge types;
-- будущие scanner/AI interfaces.
+## Execution Flow
 
-Shared не должен смешивать domain logic и Electron-specific детали.
+Two equivalent entry points feed the same dispatcher:
+
+- UI action -> application command -> dispatcher / service layer -> state patch -> persistence;
+- MCP adapter tool -> application command or query -> dispatcher / service layer -> structured result.
+
+This keeps UI and automation behavior aligned.
+
+## Command Model
+
+Commands are typed and validated with Zod before execution.
+
+Current command groups:
+- project commands;
+- system CRUD commands;
+- relation CRUD commands;
+- navigation commands;
+- system passport commands for docs, configs, jobs, integrations, databases, procedures, and API endpoints.
+
+Commands return a normalized `CommandResult` that can carry state patches and entity refs.
+
+## Query Model
+
+Read-only operations are separated from mutations in the MCP adapter.
+
+Supported read queries include:
+- project summary;
+- list systems;
+- get system by id;
+- get system by name;
+- list relations;
+- list open tabs;
+- get system details.
+
+## MCP Adapter Layer
+
+The internal adapter is a future-facing surface for automation:
+- tool registry holds tool name, description, schema, mapped command, and read-only flag;
+- executor validates inputs and routes to either the dispatcher or query handlers;
+- results are structured and safe to hand back to an external agent.
+
+This is not a transport server yet. The next step can be wrapped as:
+- IPC-exposed command surface;
+- local automation bridge;
+- future MCP tool server wrapper.
+
+## Navigation Architecture
+
+Navigation is IDE-like:
+- left sidebar tree is the main explorer;
+- top tabs hold landscape and system views;
+- system details tabs live inside a system tab;
+- selection, active tab, and open tabs stay synchronized through the renderer session state.
+
+Within the landscape editor:
+- selection is the default interaction state;
+- panning is handled directly on the canvas with the mouse;
+- multi-selection is handled in renderer interaction state with `Control` as the additive key;
+- the inspector reacts to the current selection or draft relation state;
+- context menus expose system, relation, and empty-canvas actions;
+- the canvas keeps transient layout state for node positions so selection and menus do not reset movement;
+- future diagram item types can be introduced without turning the inspector back into a long CRUD form.
+
+The project file does not store UI navigation state.
 
 ## Persistence
-Формат проекта:
-- `.archkit`
-- JSON-based
-- versioned through `formatVersion`
 
-Persistence layer:
-- validates through Zod;
-- loads project from file;
-- saves project back to file;
-- supports backward-compatible load for older format versions where possible.
+Project storage is a versioned `.archkit` JSON format.
 
-`ProjectRepository` остается отдельной абстракцией, чтобы:
-- не связывать storage с UI;
-- сохранить путь для migration logic;
-- оставить место для scanner / AI tooling.
+Rules:
+- schema versioning stays backward-compatible where practical;
+- manual diagnostics should remain possible by reading the file;
+- UI state and domain state remain separate.
 
-## State Management
-Используется Zustand.
+## Non-Goals For This Phase
 
-Состояние приложения включает:
-- `currentProject`
-- `currentProjectPath`
-- `systems`
-- `relations`
-- `selectedSystemId`
-- `selectedRelationId`
-- `activeView`
-- UI flags для панелей
-- status/error indicators
-
-Изменения доменной модели проходят через shared services, а не через прямую мутацию в компонентах.
-
-## Graph Layer
-Graph layer реализует основной screen Phase 1.
-
-Состоит из:
-- React Flow canvas;
-- node renderer для систем;
-- directed edges для связей;
-- сохраненных координат `system.position`;
-- selection sync со Zustand.
-
-Правила:
-- nodes соответствуют `System`;
-- edges соответствуют `Relation`;
-- drag изменяет только позицию системы;
-- позиция сохраняется в проекте;
-- selection отображается в details panel;
-- double click по системе переводит в system details flow;
-- graph layer должен оставаться независимым от persistence implementation.
-
-## Services
-
-### SystemService
-Отвечает за:
-- создание системы;
-- обновление системы;
-- удаление системы;
-- обновление позиции после drag.
-
-### RelationService
-Отвечает за:
-- создание связи;
-- обновление связи;
-- удаление связи;
-- проверку существования source/target систем.
-
-Services должны быть чистыми и не зависеть от UI.
-
-## Navigation
-На Phase 1 доступны:
-- `Landscape`
-- `System Details`
-
-Пока это shell navigation и selection-driven details flow, без отдельного deep routing.
-
-## Future Views
-Будущие представления должны строиться поверх той же domain model:
-- grouping by domain;
-- filters by type and tags;
-- dependency views;
-- impact analysis;
-- analysis warnings.
-
-## Design Notes
-- UI shell intentionally focuses on editing first.
-- graph canvas is the primary workspace.
-- persistence format already stores enough data for Phase 1 graph editing.
+- external MCP transport;
+- network API;
+- websocket or HTTP automation;
+- local repository ingestion flow;
+- mass auto-generated changesets;
+- heavy dependency analysis engine.

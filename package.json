@@ -14,7 +14,7 @@
     "build:renderer": "vite build",
     "electron:dev": "electron .",
     "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.renderer.json --noEmit",
-    "test": "npm run build:node && node --test tests/project-format.test.js"
+    "test": "npm run build:node && node --test tests/project-format.test.js tests/project-tree.test.js tests/application-command.test.js tests/workspace-tabs.test.js"
   },
   "dependencies": {
     "@xyflow/react": "^12.8.5",

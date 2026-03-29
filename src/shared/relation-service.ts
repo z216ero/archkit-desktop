@@ -51,6 +51,8 @@ export function addRelation(
     name: string;
     sourceSystemId: string;
     targetSystemId: string;
+    sourceHandleId?: string;
+    targetHandleId?: string;
     type?: RelationType;
     direction?: RelationDirection;
     description?: string;
@@ -79,6 +81,8 @@ export function updateRelation(
     direction?: RelationDirection;
     sourceSystemId?: string;
     targetSystemId?: string;
+    sourceHandleId?: string;
+    targetHandleId?: string;
   },
 ): Project {
   if (patch.sourceSystemId) {

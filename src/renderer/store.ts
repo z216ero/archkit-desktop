@@ -1,11 +1,49 @@
 import { create } from 'zustand';
-import type { Project, RelationDirection, RelationType, SystemType } from '../shared/domain';
-import { addRelation, deleteRelation, updateRelation } from '../shared/relation-service';
+import type {
+  ApiEndpoint,
+  BackendInfo,
+  ConfigEntry,
+  DatabaseInfo,
+  IntegrationInfo,
+  JobInfo,
+  Note,
+  Project,
+  RelationDirection,
+  RelationType,
+  StoredProcedureInfo,
+  System,
+  SystemCriticality,
+  SystemDoc,
+  SystemStatus,
+  SystemType,
+} from '../shared/domain';
+import type { ApplicationCommand, ApplicationCommandHost, ApplicationStatePatch, CommandResult } from '../shared/application-command';
+import { createApplicationCommandDispatcher } from '../shared/application-dispatcher';
 import { createEmptyProject } from '../shared/factory';
-import { addSystem, deleteSystem, updateSystem } from '../shared/system-service';
-import { buildProject, updateProject } from '../shared/project-service';
+import {
+  closeTab as closeWorkspaceTab,
+  createLandscapeTab,
+  createSystemTab,
+  findSystemTab,
+  findTabById,
+  getDefaultTabs,
+  LANDSCAPE_TAB_ID,
+  reorderTabs as reorderWorkspaceTabs,
+  openTab,
+  type Tab,
+  type SystemDetailsTab,
+} from './tab-state';
+import type { ConnectionDraftState } from './editor-state';
+import type { CanvasHandleId } from './graph-utils';
+import {
+  loadAppSettings,
+  mergeAppSettings,
+  saveAppSettings,
+  type AppSettings,
+} from './app-settings';
+import { loadProjectUiSession, saveProjectUiSession } from './ui-session';
 
-type ViewMode = 'landscape' | 'system-details';
+export type { SystemDetailsTab } from './tab-state';
 
 type AppStatus =
   | { kind: 'idle'; message: string }
@@ -14,28 +52,57 @@ type AppStatus =
   | { kind: 'saving'; message: string }
   | { kind: 'error'; message: string };
 
+type PendingCloseRequest = {
+  requestId: string;
+};
+
 interface AppState {
   currentProject: Project | null;
   currentProjectPath: string | null;
   selectedSystemId: string | null;
+  selectedSystemIds: string[];
   selectedRelationId: string | null;
-  activeView: ViewMode;
+  connectionDraft: ConnectionDraftState | null;
+  tabs: Tab[];
+  activeTabId: string;
+  systemTabs: Record<string, SystemDetailsTab>;
   sidebarCollapsed: boolean;
   detailsCollapsed: boolean;
   status: AppStatus;
   isDirty: boolean;
+  appSettings: AppSettings;
+  settingsDialogOpen: boolean;
+  appInitialized: boolean;
+  pendingCloseRequest: PendingCloseRequest | null;
+  initializeApp: () => Promise<void>;
   newProject: () => void;
   openProject: () => Promise<void>;
   loadProject: (filePath: string) => Promise<void>;
-  saveProject: () => Promise<void>;
-  setActiveView: (view: ViewMode) => void;
-  selectSystem: (systemId: string | null) => void;
+  saveProject: () => Promise<boolean>;
+  openSettingsDialog: () => void;
+  closeSettingsDialog: () => void;
+  updateAppSettings: (patch: Partial<AppSettings>) => void;
+  handleAppCloseRequest: (requestId: string) => Promise<void>;
+  resolvePendingCloseRequest: (action: 'save' | 'discard' | 'cancel', rememberChoice: boolean) => Promise<void>;
+  openLandscapeTab: () => void;
+  openSystemTab: (systemId: string, tab?: SystemDetailsTab) => void;
+  closeTab: (tabId: string) => void;
+  reorderTabs: (fromTabId: string, toTabId: string) => void;
+  setActiveTab: (tabId: string) => void;
+  goToLandscape: () => void;
+  setActiveSystemTab: (tab: SystemDetailsTab) => void;
+  selectSystem: (systemId: string | null, options?: { additive?: boolean; toggle?: boolean }) => void;
+  openSystemDetails: (systemId?: string | null, tab?: SystemDetailsTab) => void;
   selectRelation: (relationId: string | null) => void;
+  beginConnectionFromSelection: (systemId?: string | null, sourceHandleId?: CanvasHandleId | null) => void;
+  cancelConnectionDraft: () => void;
+  completeConnectionDraft: (targetSystemId: string, targetHandleId?: CanvasHandleId | null) => void;
   createSystem: (input?: {
     name?: string;
     description?: string;
     type?: SystemType;
     tags?: string[];
+    position?: { x: number; y: number };
   }) => void;
   editSystem: (
     systemId: string,
@@ -45,20 +112,30 @@ interface AppState {
       type?: SystemType;
       tags?: string[];
       position?: { x: number; y: number };
+      owners?: string[];
+      environments?: string[];
+      repository?: Partial<System['repository']>;
+      runtime?: Partial<System['runtime']>;
+      deployment?: Partial<System['deployment']>;
+      criticality?: SystemCriticality;
+      status?: SystemStatus;
+      lastUpdatedAt?: string;
     },
   ) => void;
+  updateSystemBackendInfo: (systemId: string, patch: Partial<BackendInfo>) => void;
   removeSystem: (systemId: string) => void;
   createRelation: (
     input?: {
       name?: string;
       sourceSystemId?: string;
       targetSystemId?: string;
+      sourceHandleId?: string;
+      targetHandleId?: string;
       type?: RelationType;
       direction?: RelationDirection;
       description?: string;
     },
   ) => void;
-  prepareRelationCreation: () => void;
   editRelation: (
     relationId: string,
     patch: {
@@ -71,6 +148,54 @@ interface AppState {
     },
   ) => void;
   removeRelation: (relationId: string) => void;
+  createSystemDoc: (systemId: string) => Promise<string | null>;
+  editSystemDoc: (systemId: string, docId: string, patch: Partial<Omit<SystemDoc, 'id' | 'createdAt' | 'updatedAt'>>) => void;
+  removeSystemDoc: (systemId: string, docId: string) => void;
+  createApiEndpoint: (systemId: string) => Promise<string | null>;
+  editApiEndpoint: (
+    systemId: string,
+    endpointId: string,
+    patch: Partial<Omit<ApiEndpoint, 'id' | 'createdAt' | 'updatedAt'>>,
+  ) => void;
+  removeApiEndpoint: (systemId: string, endpointId: string) => void;
+  createDatabase: (systemId: string) => Promise<string | null>;
+  editDatabase: (
+    systemId: string,
+    databaseId: string,
+    patch: Partial<Omit<DatabaseInfo, 'id' | 'createdAt' | 'updatedAt'>>,
+  ) => void;
+  removeDatabase: (systemId: string, databaseId: string) => void;
+  createProcedure: (systemId: string) => Promise<string | null>;
+  editProcedure: (
+    systemId: string,
+    procedureId: string,
+    patch: Partial<Omit<StoredProcedureInfo, 'id' | 'createdAt' | 'updatedAt'>>,
+  ) => void;
+  removeProcedure: (systemId: string, procedureId: string) => void;
+  createJob: (systemId: string) => Promise<string | null>;
+  editJob: (systemId: string, jobId: string, patch: Partial<Omit<JobInfo, 'id' | 'createdAt' | 'updatedAt'>>) => void;
+  removeJob: (systemId: string, jobId: string) => void;
+  createConfigEntry: (systemId: string) => Promise<string | null>;
+  editConfigEntry: (
+    systemId: string,
+    configId: string,
+    patch: Partial<Omit<ConfigEntry, 'id' | 'createdAt' | 'updatedAt'>>,
+  ) => void;
+  removeConfigEntry: (systemId: string, configId: string) => void;
+  createIntegration: (systemId: string) => Promise<string | null>;
+  editIntegration: (
+    systemId: string,
+    integrationId: string,
+    patch: Partial<Omit<IntegrationInfo, 'id' | 'createdAt' | 'updatedAt'>>,
+  ) => void;
+  removeIntegration: (systemId: string, integrationId: string) => void;
+  createSystemNote: (systemId: string) => Promise<string | null>;
+  editSystemNote: (
+    systemId: string,
+    noteId: string,
+    patch: Partial<Omit<Note, 'id' | 'createdAt' | 'updatedAt'>>,
+  ) => void;
+  removeSystemNote: (systemId: string, noteId: string) => void;
   toggleSidebar: () => void;
   toggleDetails: () => void;
   updateProjectName: (name: string) => void;
@@ -84,6 +209,17 @@ function getRuntime() {
   }
 
   return window.archkit;
+}
+
+function persistAppSettings(
+  set: (partial: Partial<AppState> | ((state: AppState) => Partial<AppState>)) => void,
+  patch: Partial<AppSettings>,
+) {
+  set((state) => {
+    const nextSettings = mergeAppSettings(state.appSettings, patch);
+    saveAppSettings(nextSettings);
+    return { appSettings: nextSettings };
+  });
 }
 
 function getDefaultSystemPosition(project: Project) {
@@ -120,8 +256,12 @@ function setLoadedProject(project: Project, filePath: string | null) {
     currentProject: project,
     currentProjectPath: filePath,
     selectedSystemId: project.systems[0]?.id ?? null,
+    selectedSystemIds: project.systems[0]?.id ? [project.systems[0].id] : [],
     selectedRelationId: project.relations[0]?.id ?? null,
-    activeView: project.systems.length > 0 ? ('system-details' as const) : ('landscape' as const),
+    connectionDraft: null,
+    tabs: getDefaultTabs(),
+    activeTabId: LANDSCAPE_TAB_ID,
+    systemTabs: {},
     status: {
       kind: 'ready',
       message: filePath ? `Загружен файл ${filePath}` : 'Проект готов',
@@ -130,27 +270,251 @@ function setLoadedProject(project: Project, filePath: string | null) {
   };
 }
 
+function pruneSystemTabs(systemTabs: Record<string, SystemDetailsTab>, removedSystemId: string) {
+  const next = { ...systemTabs };
+  delete next[removedSystemId];
+  return next;
+}
+
+function createConnectionDraft(sourceSystemId: string, sourceSystemName: string, sourceHandleId: CanvasHandleId): ConnectionDraftState {
+  return {
+    sourceSystemId,
+    sourceSystemName,
+    sourceHandleId,
+    phase: 'choose-target',
+  };
+}
+
+function syncStateWithActiveTab(partial: Partial<AppState>, project: Project | null) {
+  const tabs = partial.tabs ?? getDefaultTabs();
+  const activeTabId = partial.activeTabId ?? LANDSCAPE_TAB_ID;
+  const activeTab = findTabById(tabs, activeTabId);
+
+  if (!activeTab) {
+    return {
+      ...partial,
+      tabs: getDefaultTabs(),
+      activeTabId: LANDSCAPE_TAB_ID,
+    };
+  }
+
+  if (activeTab.type !== 'system') {
+    return partial;
+  }
+
+  const systemExists = project?.systems.some((system) => system.id === activeTab.systemId) ?? false;
+  if (!systemExists) {
+    const nextTabsState = closeWorkspaceTab(tabs, activeTabId, activeTab.id);
+    return {
+      ...partial,
+      ...nextTabsState,
+    };
+  }
+
+  return {
+    ...partial,
+    selectedSystemId: activeTab.systemId,
+    selectedSystemIds: [activeTab.systemId],
+    selectedRelationId: null,
+  };
+}
+
+function applyCommandState(
+  get: () => AppState,
+  set: (partial: Partial<AppState> | ((state: AppState) => Partial<AppState>)) => void,
+  patch: ApplicationStatePatch,
+) {
+  const nextProject = patch.currentProject ?? get().currentProject;
+  const selectionChanged = typeof patch.selectedSystemId !== 'undefined' || typeof patch.selectedRelationId !== 'undefined';
+  const nextConnectionDraft = selectionChanged ? null : get().connectionDraft;
+  const nextSelectedSystemIds = typeof patch.selectedSystemId !== 'undefined'
+    ? (patch.selectedSystemId ? [patch.selectedSystemId] : [])
+    : get().selectedSystemIds;
+  set(
+    syncStateWithActiveTab(
+      {
+        tabs: get().tabs,
+        activeTabId: get().activeTabId,
+        selectedSystemId: get().selectedSystemId,
+        selectedSystemIds: nextSelectedSystemIds,
+        selectedRelationId: get().selectedRelationId,
+        connectionDraft: nextConnectionDraft,
+        ...(patch as Partial<AppState>),
+      },
+      nextProject,
+    ),
+  );
+}
+
+function persistCurrentUiSession(get: () => AppState, filePathOverride?: string | null) {
+  const filePath = filePathOverride ?? get().currentProjectPath;
+  const projectId = get().currentProject?.id;
+  if (!filePath) {
+    return;
+  }
+  if (!projectId) {
+    return;
+  }
+
+  saveProjectUiSession(filePath, projectId, {
+    tabs: get().tabs,
+    activeTabId: get().activeTabId,
+    systemTabs: get().systemTabs,
+  });
+}
+
+function createCommandHost(
+  get: () => AppState,
+  set: (partial: Partial<AppState> | ((state: AppState) => Partial<AppState>)) => void,
+): ApplicationCommandHost {
+  return {
+    getState: () => ({
+      currentProject: get().currentProject,
+      currentProjectPath: get().currentProjectPath,
+      selectedSystemId: get().selectedSystemId,
+      selectedRelationId: get().selectedRelationId,
+      tabs: get().tabs,
+      activeTabId: get().activeTabId,
+      systemTabs: get().systemTabs,
+      isDirty: get().isDirty,
+    }),
+    applyState: (patch) => applyCommandState(get, set, patch),
+    loadProject: async (filePath) => {
+      const runtime = getRuntime();
+      return runtime.project.load(filePath);
+    },
+    saveProject: async (project, filePath) => {
+      const runtime = getRuntime();
+      await runtime.project.save(project, filePath);
+    },
+  };
+}
+
+async function saveCurrentProject(
+  get: () => AppState,
+  set: (partial: Partial<AppState> | ((state: AppState) => Partial<AppState>)) => void,
+) {
+  const runtime = getRuntime();
+  const { currentProject, currentProjectPath } = get();
+
+  if (!currentProject) {
+    set({ status: { kind: 'error', message: 'Нечего сохранять: проект отсутствует.' } });
+    return false;
+  }
+
+  let filePath = currentProjectPath;
+
+  if (!filePath) {
+    const result = await runtime.dialogs.saveProject();
+    if (result.canceled || !result.filePath) {
+      return false;
+    }
+
+    filePath = result.filePath;
+  }
+
+  const commandResult = await executeApplicationCommand(get, set, { type: 'saveProject', payload: { filePath } }, {
+    pendingStatus: { kind: 'saving', message: 'Сохранение проекта...' },
+    fallbackSuccessMessage: `Сохранено в ${filePath}`,
+    onSuccess: () => {
+      persistCurrentUiSession(get, filePath);
+      persistAppSettings(set, { lastProjectPath: filePath });
+    },
+    onFailure: async (result) => {
+      await runtime.diagnostics.showError(result.message ?? 'Не удалось сохранить проект.');
+    },
+  });
+
+  return commandResult.success;
+}
+
+function getCommandStatus(result: CommandResult, fallbackSuccessMessage: string): AppStatus | null {
+  if (result.success) {
+    return {
+      kind: 'ready',
+      message: result.message ?? fallbackSuccessMessage,
+    };
+  }
+
+  return result.message
+    ? {
+        kind: 'error',
+        message: result.message,
+      }
+    : null;
+}
+
+function getCreatedEntityId(result: Extract<CommandResult, { success: true }>) {
+  return (result.data as { id?: string } | undefined)?.id ?? null;
+}
+
+async function executeApplicationCommand(
+  get: () => AppState,
+  set: (partial: Partial<AppState> | ((state: AppState) => Partial<AppState>)) => void,
+  command: ApplicationCommand,
+  options?: {
+    pendingStatus?: AppStatus;
+    fallbackSuccessMessage?: string;
+    onSuccess?: (result: Extract<CommandResult, { success: true }>) => void;
+    onFailure?: (result: Extract<CommandResult, { success: false }>) => Promise<void> | void;
+  },
+) {
+  if (options?.pendingStatus) {
+    set({ status: options.pendingStatus });
+  }
+
+  const dispatcher = createApplicationCommandDispatcher(createCommandHost(get, set));
+  const result = await dispatcher.execute(command);
+  const status = getCommandStatus(result, options?.fallbackSuccessMessage ?? 'Команда выполнена.');
+
+  if (status) {
+    set({ status });
+  }
+
+  if (result.success) {
+    options?.onSuccess?.(result);
+    return result;
+  }
+
+  await options?.onFailure?.(result);
+  return result;
+}
+
+const initialAppSettings = loadAppSettings();
+
 export const useAppStore = create<AppState>((set, get) => ({
   currentProject: createEmptyProject(),
   currentProjectPath: null,
   selectedSystemId: null,
+  selectedSystemIds: [],
   selectedRelationId: null,
-  activeView: 'landscape',
+  connectionDraft: null,
+  tabs: getDefaultTabs(),
+  activeTabId: LANDSCAPE_TAB_ID,
+  systemTabs: {},
   sidebarCollapsed: false,
   detailsCollapsed: false,
   status: { kind: 'idle', message: 'Каркас приложения готов' },
   isDirty: false,
-  newProject: () => {
-    const project = buildProject();
+  appSettings: initialAppSettings,
+  settingsDialogOpen: false,
+  appInitialized: false,
+  pendingCloseRequest: null,
+  initializeApp: async () => {
+    if (get().appInitialized) {
+      return;
+    }
 
-    set({
-      currentProject: project,
-      currentProjectPath: null,
-      selectedSystemId: null,
-      selectedRelationId: null,
-      activeView: 'landscape',
-      status: { kind: 'ready', message: 'Создан новый пустой проект' },
-      isDirty: false,
+    set({ appInitialized: true });
+
+    const { autoOpenLastProject, lastProjectPath } = get().appSettings;
+    if (autoOpenLastProject && lastProjectPath) {
+      await get().loadProject(lastProjectPath);
+    }
+  },
+  newProject: () => {
+    void executeApplicationCommand(get, set, { type: 'createProject', payload: {} }, {
+      fallbackSuccessMessage: 'Создан новый пустой проект.',
     });
   },
   openProject: async () => {
@@ -163,204 +527,513 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
   loadProject: async (filePath: string) => {
     const runtime = getRuntime();
-    set({ status: { kind: 'loading', message: 'Загрузка файла проекта...' } });
+    await executeApplicationCommand(get, set, { type: 'openProject', payload: { filePath } }, {
+      pendingStatus: { kind: 'loading', message: 'Загрузка файла проекта...' },
+      fallbackSuccessMessage: `Загружен файл ${filePath}`,
+      onSuccess: () => {
+        const project = get().currentProject;
+        if (!project) {
+          return;
+        }
 
-    try {
-      const project = await runtime.project.load(filePath);
-      set(setLoadedProject(project, filePath));
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Не удалось загрузить файл проекта.';
-      set({ status: { kind: 'error', message } });
-      await runtime.diagnostics.showError(message);
-    }
+        const restoredSession = loadProjectUiSession(filePath, project);
+        set(
+          syncStateWithActiveTab(
+            {
+              ...restoredSession,
+            },
+            project,
+          ),
+        );
+        persistCurrentUiSession(get, filePath);
+        persistAppSettings(set, { lastProjectPath: filePath });
+      },
+      onFailure: async (commandResult) => {
+        await runtime.diagnostics.showError(commandResult.message ?? 'Не удалось загрузить файл проекта.');
+      },
+    });
   },
-  saveProject: async () => {
+  saveProject: async () => saveCurrentProject(get, set),
+  openSettingsDialog: () => {
+    set({ settingsDialogOpen: true });
+  },
+  closeSettingsDialog: () => {
+    set({ settingsDialogOpen: false });
+  },
+  updateAppSettings: (patch) => {
+    persistAppSettings(set, patch);
+  },
+  handleAppCloseRequest: async (requestId) => {
     const runtime = getRuntime();
-    const { currentProject, currentProjectPath } = get();
+    const { isDirty, appSettings } = get();
 
-    if (!currentProject) {
-      set({ status: { kind: 'error', message: 'Нечего сохранять: проект отсутствует.' } });
+    if (!isDirty) {
+      await runtime.app.respondToCloseRequest({ requestId, allowClose: true });
       return;
     }
 
-    let filePath = currentProjectPath;
+    if (appSettings.closeUnsavedBehavior === 'save') {
+      const saved = await saveCurrentProject(get, set);
+      await runtime.app.respondToCloseRequest({ requestId, allowClose: saved });
+      return;
+    }
 
-    if (!filePath) {
-      const result = await runtime.dialogs.saveProject();
-      if (result.canceled || !result.filePath) {
-        return;
+    if (appSettings.closeUnsavedBehavior === 'discard') {
+      await runtime.app.respondToCloseRequest({ requestId, allowClose: true });
+      return;
+    }
+
+    set({ pendingCloseRequest: { requestId } });
+  },
+  resolvePendingCloseRequest: async (action, rememberChoice) => {
+    const runtime = getRuntime();
+    const pendingCloseRequest = get().pendingCloseRequest;
+
+    if (!pendingCloseRequest) {
+      return;
+    }
+
+    let allowClose = false;
+
+    if (action === 'save') {
+      allowClose = await saveCurrentProject(get, set);
+      if (allowClose && rememberChoice) {
+        persistAppSettings(set, { closeUnsavedBehavior: 'save' });
       }
-
-      filePath = result.filePath;
+    } else if (action === 'discard') {
+      allowClose = true;
+      if (rememberChoice) {
+        persistAppSettings(set, { closeUnsavedBehavior: 'discard' });
+      }
     }
 
-    set({ status: { kind: 'saving', message: 'Сохранение проекта...' } });
+    set({ pendingCloseRequest: null });
+    await runtime.app.respondToCloseRequest({
+      requestId: pendingCloseRequest.requestId,
+      allowClose,
+    });
+  },
+  openLandscapeTab: () => {
+    void executeApplicationCommand(get, set, { type: 'openLandscapeTab', payload: {} }, {
+      fallbackSuccessMessage: 'Карта открыта.',
+      onSuccess: () => {
+        persistCurrentUiSession(get);
+      },
+    });
+  },
+  openSystemTab: (systemId, tab) => {
+    void executeApplicationCommand(get, set, { type: 'openSystemTab', payload: { systemId, tab } }, {
+      fallbackSuccessMessage: 'Вкладка системы открыта.',
+      onSuccess: () => {
+        persistCurrentUiSession(get);
+      },
+    });
+  },
+  closeTab: (tabId) => {
+    void executeApplicationCommand(get, set, { type: 'closeTab', payload: { tabId } }, {
+      fallbackSuccessMessage: 'Вкладка закрыта.',
+      onSuccess: () => {
+        persistCurrentUiSession(get);
+      },
+    });
+  },
+  reorderTabs: (fromTabId, toTabId) => {
+    const nextTabsState = reorderWorkspaceTabs(get().tabs, get().activeTabId, fromTabId, toTabId);
+    set(nextTabsState);
+    persistCurrentUiSession(get);
+  },
+  setActiveTab: (tabId) => {
+    void executeApplicationCommand(get, set, { type: 'setActiveTab', payload: { tabId } }, {
+      fallbackSuccessMessage: 'Активная вкладка изменена.',
+      onSuccess: () => {
+        persistCurrentUiSession(get);
+      },
+    });
+  },
+  goToLandscape: () => {
+    get().openLandscapeTab();
+  },
+  setActiveSystemTab: (tab) => {
+    const activeTab = findTabById(get().tabs, get().activeTabId);
+    if (!activeTab || activeTab.type !== 'system') {
+      return;
+    }
 
-    try {
-      await runtime.project.save(currentProject, filePath);
+    set({
+      systemTabs: {
+        ...get().systemTabs,
+        [activeTab.systemId]: tab,
+      },
+    });
+    persistCurrentUiSession(get);
+  },
+  selectSystem: (systemId, options) => {
+    if (systemId === null) {
       set({
-        currentProjectPath: filePath,
-        status: { kind: 'ready', message: `Сохранено в ${filePath}` },
-        isDirty: false,
+        selectedSystemId: null,
+        selectedSystemIds: [],
+        selectedRelationId: null,
+        connectionDraft: null,
       });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Не удалось сохранить проект.';
-      set({ status: { kind: 'error', message } });
-      await runtime.diagnostics.showError(message);
+      return;
     }
-  },
-  setActiveView: (view) => {
-    set({ activeView: view });
-  },
-  selectSystem: (systemId) => {
+
+    const currentSelection = get().selectedSystemIds;
+
+    if (options?.toggle) {
+      const exists = currentSelection.includes(systemId);
+      const nextSelection = exists ? currentSelection.filter((id) => id !== systemId) : [...currentSelection, systemId];
+
+      set({
+        selectedSystemId: nextSelection[0] ?? null,
+        selectedSystemIds: nextSelection,
+        selectedRelationId: null,
+        connectionDraft: null,
+      });
+      return;
+    }
+
+    if (options?.additive) {
+      const nextSelection = currentSelection.includes(systemId) ? currentSelection : [...currentSelection, systemId];
+      set({
+        selectedSystemId: nextSelection[0] ?? null,
+        selectedSystemIds: nextSelection,
+        selectedRelationId: null,
+        connectionDraft: null,
+      });
+      return;
+    }
+
     set({
       selectedSystemId: systemId,
+      selectedSystemIds: [systemId],
       selectedRelationId: null,
-      activeView: systemId ? 'system-details' : get().activeView,
+      connectionDraft: null,
     });
+  },
+  openSystemDetails: (systemId, tab) => {
+    const resolvedSystemId = systemId ?? get().selectedSystemId;
+    if (!resolvedSystemId) {
+      set({
+        status: { kind: 'error', message: 'Сначала выберите систему для просмотра деталей.' },
+      });
+      return;
+    }
+
+    get().openSystemTab(resolvedSystemId, tab);
   },
   selectRelation: (relationId) => {
     set({
       selectedRelationId: relationId,
       selectedSystemId: null,
+      selectedSystemIds: [],
+      connectionDraft: null,
     });
   },
-  createSystem: (input) => {
+  beginConnectionFromSelection: (systemId, sourceHandleId) => {
     const project = get().currentProject;
     if (!project) {
       return;
     }
 
-    const nextProject = addSystem(project, {
-      name: input?.name?.trim() || `Система ${project.systems.length + 1}`,
-      description: input?.description ?? '',
-      type: input?.type ?? 'backend',
-      tags: input?.tags ?? [],
-      position: getDefaultSystemPosition(project),
-    });
+    const sourceId = systemId ?? get().selectedSystemId ?? project.systems[0]?.id ?? null;
+    if (!sourceId) {
+      set({ status: { kind: 'error', message: 'Выберите систему, чтобы начать создание связи.' } });
+      return;
+    }
+
+    const sourceSystem = project.systems.find((system) => system.id === sourceId);
+    if (!sourceSystem) {
+      set({ status: { kind: 'error', message: 'Система-источник не найдена.' } });
+      return;
+    }
 
     set({
-      currentProject: nextProject,
-      selectedSystemId: nextProject.systems.at(-1)?.id ?? null,
+      connectionDraft: createConnectionDraft(sourceSystem.id, sourceSystem.name, sourceHandleId ?? 'top'),
+      selectedSystemId: sourceSystem.id,
+      selectedSystemIds: [sourceSystem.id],
       selectedRelationId: null,
-      activeView: 'landscape',
-      isDirty: true,
-      status: { kind: 'ready', message: 'Добавлена новая система' },
+      tabs: openTab(get().tabs, createLandscapeTab()).tabs,
+      activeTabId: LANDSCAPE_TAB_ID,
     });
   },
-  editSystem: (systemId, patch) => {
-    const project = get().currentProject;
-    if (!project) {
-      return;
-    }
-
+  cancelConnectionDraft: () => {
     set({
-      currentProject: updateSystem(project, systemId, patch),
-      isDirty: true,
+      connectionDraft: null,
     });
   },
-  removeSystem: (systemId) => {
+  completeConnectionDraft: (targetSystemId, targetHandleId) => {
     const project = get().currentProject;
-    if (!project) {
+    const draft = get().connectionDraft;
+
+    if (!project || !draft) {
       return;
     }
 
-    set((state) => {
-      const nextProject = deleteSystem(project, systemId);
-      const nextSelectedSystemId =
-        state.selectedSystemId === systemId ? nextProject.systems[0]?.id ?? null : state.selectedSystemId;
-      const nextSelectedRelationId =
-        state.selectedRelationId &&
-        nextProject.relations.some((relation) => relation.id === state.selectedRelationId)
-          ? state.selectedRelationId
-          : null;
-
-      return {
-        currentProject: nextProject,
-        selectedSystemId: nextSelectedSystemId,
-        selectedRelationId: nextSelectedRelationId,
-        activeView: nextSelectedSystemId ? 'system-details' : 'landscape',
-        isDirty: true,
-        status: { kind: 'ready', message: 'Система удалена' },
-      };
-    });
-  },
-  createRelation: (input) => {
-    const project = get().currentProject;
-    if (!project || project.systems.length < 2) {
-      set({ status: { kind: 'error', message: 'Для создания связи нужны минимум две системы.' } });
+    if (draft.sourceSystemId === targetSystemId) {
+      set({ status: { kind: 'error', message: 'Нельзя создавать связь на ту же самую систему.' } });
       return;
     }
 
-    const defaults = getDefaultRelationEndpoints(project, get().selectedSystemId);
-    const sourceSystemId = input?.sourceSystemId ?? defaults.sourceSystemId;
-    const targetSystemId = input?.targetSystemId ?? defaults.targetSystemId;
-
-    if (!sourceSystemId || !targetSystemId || sourceSystemId === targetSystemId) {
-      set({ status: { kind: 'error', message: 'Нельзя создать связь без разных исходной и целевой систем.' } });
-      return;
-    }
-
-    const nextProject = addRelation(project, {
-      name: input?.name?.trim() || 'Новая связь',
-      sourceSystemId,
-      targetSystemId,
-      type: input?.type ?? 'manual',
-      direction: input?.direction ?? 'forward',
-      description: input?.description ?? '',
-    });
-
-    set({
-      currentProject: nextProject,
-      selectedSystemId: null,
-      selectedRelationId: nextProject.relations.at(-1)?.id ?? null,
-      activeView: 'landscape',
-      isDirty: true,
-      status: { kind: 'ready', message: 'Добавлена новая связь' },
-    });
-  },
-  prepareRelationCreation: () => {
-    const project = get().currentProject;
-    if (!project || project.systems.length < 2) {
-      set({ status: { kind: 'error', message: 'Для создания связи нужны минимум две системы.' } });
-      return;
-    }
-
-    const selectedSystemId = get().selectedSystemId ?? project.systems[0]?.id ?? null;
-
-    set({
-      selectedSystemId,
-      selectedRelationId: null,
-      activeView: 'landscape',
-      status: {
-        kind: 'ready',
-        message: 'Откройте форму создания связи справа и выберите источник и цель.',
+    void executeApplicationCommand(get, set, {
+      type: 'createRelation',
+      payload: {
+        sourceSystemId: draft.sourceSystemId,
+        targetSystemId,
+        sourceHandleId: draft.sourceHandleId,
+        targetHandleId: targetHandleId ?? 'top',
+      },
+    }, {
+      fallbackSuccessMessage: 'Связь создана.',
+      onSuccess: () => {
+        set({
+          connectionDraft: null,
+        });
       },
     });
   },
+  createSystem: (input) => {
+    void executeApplicationCommand(get, set, { type: 'createSystem', payload: input ?? {} }, {
+      fallbackSuccessMessage: 'Добавлена новая система.',
+    });
+  },
+  editSystem: (systemId, patch) => {
+    void executeApplicationCommand(get, set, { type: 'updateSystem', payload: { systemId, changes: patch } }, {
+      fallbackSuccessMessage: 'Система обновлена.',
+    });
+  },
+  updateSystemBackendInfo: (systemId, patch) => {
+    void executeApplicationCommand(get, set, {
+      type: 'updateSystem',
+      payload: {
+        systemId,
+        changes: {
+          backendInfo: patch,
+        },
+      },
+    }, {
+      fallbackSuccessMessage: 'Backend info обновлён.',
+    });
+  },
+  removeSystem: (systemId) => {
+    void executeApplicationCommand(get, set, { type: 'deleteSystem', payload: { systemId } }, {
+      fallbackSuccessMessage: 'Система удалена.',
+    });
+  },
+  createRelation: (input) => {
+    void executeApplicationCommand(get, set, { type: 'createRelation', payload: input ?? {} }, {
+      fallbackSuccessMessage: 'Добавлена новая связь.',
+    });
+  },
   editRelation: (relationId, patch) => {
-    const project = get().currentProject;
-    if (!project) {
-      return;
-    }
-
-    set({
-      currentProject: updateRelation(project, relationId, patch),
-      isDirty: true,
+    void executeApplicationCommand(get, set, { type: 'updateRelation', payload: { relationId, changes: patch } }, {
+      fallbackSuccessMessage: 'Связь обновлена.',
     });
   },
   removeRelation: (relationId) => {
-    const project = get().currentProject;
-    if (!project) {
-      return;
-    }
-
-    set((state) => ({
-      currentProject: deleteRelation(project, relationId),
-      selectedRelationId: state.selectedRelationId === relationId ? null : state.selectedRelationId,
-      isDirty: true,
-      status: { kind: 'ready', message: 'Связь удалена' },
-    }));
+    void executeApplicationCommand(get, set, { type: 'deleteRelation', payload: { relationId } }, {
+      fallbackSuccessMessage: 'Связь удалена.',
+    });
+  },
+  createSystemDoc: async (systemId) => {
+    const result = await executeApplicationCommand(get, set, {
+      type: 'addSystemDoc',
+      payload: { systemId },
+    }, {
+      fallbackSuccessMessage: 'Документ добавлен',
+    });
+    return result.success ? getCreatedEntityId(result) : null;
+  },
+  editSystemDoc: (systemId, docId, patch) => {
+    void executeApplicationCommand(get, set, {
+      type: 'updateSystemDoc',
+      payload: { systemId, docId, changes: patch },
+    }, {
+      fallbackSuccessMessage: 'Документ обновлён',
+    });
+  },
+  removeSystemDoc: (systemId, docId) => {
+    void executeApplicationCommand(get, set, {
+      type: 'deleteSystemDoc',
+      payload: { systemId, docId },
+    }, {
+      fallbackSuccessMessage: 'Документ удалён',
+    });
+  },
+  createApiEndpoint: async (systemId) => {
+    const result = await executeApplicationCommand(get, set, {
+      type: 'addApiEndpoint',
+      payload: { systemId },
+    }, {
+      fallbackSuccessMessage: 'Endpoint добавлен',
+    });
+    return result.success ? getCreatedEntityId(result) : null;
+  },
+  editApiEndpoint: (systemId, endpointId, patch) => {
+    void executeApplicationCommand(get, set, {
+      type: 'updateApiEndpoint',
+      payload: { systemId, endpointId, changes: patch },
+    }, {
+      fallbackSuccessMessage: 'Endpoint обновлён',
+    });
+  },
+  removeApiEndpoint: (systemId, endpointId) => {
+    void executeApplicationCommand(get, set, {
+      type: 'deleteApiEndpoint',
+      payload: { systemId, endpointId },
+    }, {
+      fallbackSuccessMessage: 'Endpoint удалён',
+    });
+  },
+  createDatabase: async (systemId) => {
+    const result = await executeApplicationCommand(get, set, {
+      type: 'addDatabase',
+      payload: { systemId },
+    }, {
+      fallbackSuccessMessage: 'База данных добавлена',
+    });
+    return result.success ? getCreatedEntityId(result) : null;
+  },
+  editDatabase: (systemId, databaseId, patch) => {
+    void executeApplicationCommand(get, set, {
+      type: 'updateDatabase',
+      payload: { systemId, databaseId, changes: patch },
+    }, {
+      fallbackSuccessMessage: 'База данных обновлена',
+    });
+  },
+  removeDatabase: (systemId, databaseId) => {
+    void executeApplicationCommand(get, set, {
+      type: 'deleteDatabase',
+      payload: { systemId, databaseId },
+    }, {
+      fallbackSuccessMessage: 'База данных удалена',
+    });
+  },
+  createProcedure: async (systemId) => {
+    const result = await executeApplicationCommand(get, set, {
+      type: 'addProcedure',
+      payload: { systemId },
+    }, {
+      fallbackSuccessMessage: 'Процедура добавлена',
+    });
+    return result.success ? getCreatedEntityId(result) : null;
+  },
+  editProcedure: (systemId, procedureId, patch) => {
+    void executeApplicationCommand(get, set, {
+      type: 'updateProcedure',
+      payload: { systemId, procedureId, changes: patch },
+    }, {
+      fallbackSuccessMessage: 'Процедура обновлена',
+    });
+  },
+  removeProcedure: (systemId, procedureId) => {
+    void executeApplicationCommand(get, set, {
+      type: 'deleteProcedure',
+      payload: { systemId, procedureId },
+    }, {
+      fallbackSuccessMessage: 'Процедура удалена',
+    });
+  },
+  createJob: async (systemId) => {
+    const result = await executeApplicationCommand(get, set, {
+      type: 'addJob',
+      payload: { systemId },
+    }, {
+      fallbackSuccessMessage: 'Job добавлена',
+    });
+    return result.success ? getCreatedEntityId(result) : null;
+  },
+  editJob: (systemId, jobId, patch) => {
+    void executeApplicationCommand(get, set, {
+      type: 'updateJob',
+      payload: { systemId, jobId, changes: patch },
+    }, {
+      fallbackSuccessMessage: 'Job обновлена',
+    });
+  },
+  removeJob: (systemId, jobId) => {
+    void executeApplicationCommand(get, set, {
+      type: 'deleteJob',
+      payload: { systemId, jobId },
+    }, {
+      fallbackSuccessMessage: 'Job удалена',
+    });
+  },
+  createConfigEntry: async (systemId) => {
+    const result = await executeApplicationCommand(get, set, {
+      type: 'addConfigEntry',
+      payload: { systemId },
+    }, {
+      fallbackSuccessMessage: 'Конфиг добавлен',
+    });
+    return result.success ? getCreatedEntityId(result) : null;
+  },
+  editConfigEntry: (systemId, configId, patch) => {
+    void executeApplicationCommand(get, set, {
+      type: 'updateConfigEntry',
+      payload: { systemId, configId, changes: patch },
+    }, {
+      fallbackSuccessMessage: 'Конфиг обновлён',
+    });
+  },
+  removeConfigEntry: (systemId, configId) => {
+    void executeApplicationCommand(get, set, {
+      type: 'deleteConfigEntry',
+      payload: { systemId, configId },
+    }, {
+      fallbackSuccessMessage: 'Конфиг удалён',
+    });
+  },
+  createIntegration: async (systemId) => {
+    const result = await executeApplicationCommand(get, set, {
+      type: 'addIntegration',
+      payload: { systemId },
+    }, {
+      fallbackSuccessMessage: 'Интеграция добавлена',
+    });
+    return result.success ? getCreatedEntityId(result) : null;
+  },
+  editIntegration: (systemId, integrationId, patch) => {
+    void executeApplicationCommand(get, set, {
+      type: 'updateIntegration',
+      payload: { systemId, integrationId, changes: patch },
+    }, {
+      fallbackSuccessMessage: 'Интеграция обновлена',
+    });
+  },
+  removeIntegration: (systemId, integrationId) => {
+    void executeApplicationCommand(get, set, {
+      type: 'deleteIntegration',
+      payload: { systemId, integrationId },
+    }, {
+      fallbackSuccessMessage: 'Интеграция удалена',
+    });
+  },
+  createSystemNote: async (systemId) => {
+    const result = await executeApplicationCommand(get, set, {
+      type: 'addSystemNote',
+      payload: { systemId },
+    }, {
+      fallbackSuccessMessage: 'Заметка добавлена',
+    });
+    return result.success ? getCreatedEntityId(result) : null;
+  },
+  editSystemNote: (systemId, noteId, patch) => {
+    void executeApplicationCommand(get, set, {
+      type: 'updateSystemNote',
+      payload: { systemId, noteId, changes: patch },
+    }, {
+      fallbackSuccessMessage: 'Заметка обновлена',
+    });
+  },
+  removeSystemNote: (systemId, noteId) => {
+    void executeApplicationCommand(get, set, {
+      type: 'deleteSystemNote',
+      payload: { systemId, noteId },
+    }, {
+      fallbackSuccessMessage: 'Заметка удалена',
+    });
   },
   toggleSidebar: () => {
     set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed }));
@@ -369,25 +1042,19 @@ export const useAppStore = create<AppState>((set, get) => ({
     set((state) => ({ detailsCollapsed: !state.detailsCollapsed }));
   },
   updateProjectName: (name: string) => {
-    const project = get().currentProject;
-    if (!project) {
-      return;
-    }
-
-    set({
-      currentProject: updateProject(project, { name }),
-      isDirty: true,
+    void executeApplicationCommand(get, set, {
+      type: 'updateProjectMetadata',
+      payload: { name },
+    }, {
+      fallbackSuccessMessage: 'Название проекта обновлено.',
     });
   },
   updateProjectDescription: (description: string) => {
-    const project = get().currentProject;
-    if (!project) {
-      return;
-    }
-
-    set({
-      currentProject: updateProject(project, { description }),
-      isDirty: true,
+    void executeApplicationCommand(get, set, {
+      type: 'updateProjectMetadata',
+      payload: { description },
+    }, {
+      fallbackSuccessMessage: 'Описание проекта обновлено.',
     });
   },
   seedDemoSystem: () => {
@@ -396,20 +1063,18 @@ export const useAppStore = create<AppState>((set, get) => ({
       return;
     }
 
-    const nextProject = addSystem(project, {
-      name: 'Демо-система',
-      description: 'Заглушка системы, доступная в каркасе Phase 0.',
-      type: 'backend',
-      tags: ['demo'],
-      position: getDefaultSystemPosition(project),
-    });
-
-    set({
-      currentProject: nextProject,
-      selectedSystemId: nextProject.systems.at(-1)?.id ?? null,
-      activeView: 'system-details',
-      isDirty: true,
-      status: { kind: 'ready', message: 'Добавлена демо-система' },
+    void executeApplicationCommand(get, set, {
+      type: 'createSystem',
+      payload: {
+        name: 'Демо-система',
+        description: 'Заглушка системы для проверки паспорта и детализации.',
+        type: 'backend',
+        tags: ['demo'],
+        position: getDefaultSystemPosition(project),
+      },
+    }, {
+      fallbackSuccessMessage: 'Добавлена демо-система',
     });
   },
-}));
+})); 
+

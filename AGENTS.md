@@ -23,6 +23,11 @@ Desktop-приложение для визуального моделирова�
 3. не ломать уже реализованные сценарии;
 4. обновлять доменную документацию проекта.
 
+Текущий активный этап:
+- `Phase 4 - MCP-compatible Command Layer`
+- анализ репозиториев выполняется внешним AI-агентом через GitHub MCP / Context7 MCP;
+- все автоматизируемые изменения должны идти через typed application commands и adapter layer.
+
 ## Stack
 - Electron
 - React
@@ -42,6 +47,9 @@ Desktop-приложение для визуального моделирова�
 - Формат хранения проекта должен быть независим от UI.
 - Автоанализ и AI-анализ должны быть отдельными модулями и не должны быть жестко связаны с экраном.
 - Любые AI suggestions должны быть reviewable пользователем перед сохранением.
+- Новые автоматизируемые действия по возможности должны идти через typed application command layer, а не через прямые UI-обходы.
+- UI не должен быть единственным путем изменения модели, если действие предполагается для future MCP/automation сценариев.
+- Все будущие MCP сценарии должны строиться поверх application commands и shared services, а не поверх UI scripting или прямых мутаций Zustand.
 
 ## Source of Truth
 Источники правды проекта:
@@ -94,11 +102,17 @@ Desktop-приложение для визуального моделирова�
 - окружения;
 - references на БД, процедуры и зависимости.
 
-### Phase 4 — Repository Scanner
+Статус:
+- базовый polish для operational sections завершен;
+- следующий фокус после него: `Phase 4 — MCP-compatible Command Layer` с typed commands, dispatcher и adapter layer.
+
+### Phase 4 — MCP-compatible Command Layer
 Сделать:
-- модуль сканирования локального проекта;
-- извлечение данных из README, solution, configs, package manifests и workflow-файлов;
-- draft suggestions с review mode.
+- typed application command layer;
+- dispatcher / service flow для UI и AI-автоматизации;
+- internal MCP-like tool adapter;
+- read-only queries для состояния проекта;
+- чистая навигация tree / tabs / details без лишних продуктовых веток.
 
 ### Phase 5 — AI-assisted Analysis
 Сделать:
@@ -181,18 +195,11 @@ Desktop-приложение для визуального моделирова�
 Ручное редактирование — основной сценарий.
 Автоанализ — вспомогательный.
 
-## Scanner Rules
-Сканер не должен:
-- silently изменять проект;
-- удалять пользовательские данные;
-- перезаписывать вручную введенные описания без явного merge/review;
-- делать рискованные предположения как факт.
-
-Сканер должен:
-- собирать кандидатов;
-- помечать источник;
-- показывать уверенность или тип эвристики;
-- отдавать результат на review.
+## Automation Rules
+- Любой будущий анализ репозитория должен происходить вне приложения через GitHub MCP / Context7 MCP.
+- Приложение не должно молча мутировать проект по результатам анализа.
+- Для AI-assisted workflows нужны reviewable suggestions перед сохранением.
+- Для автоматизации допустим только typed application command layer и shared services.
 
 ## Task Execution Rules
 При выполнении любой задачи агент обязан:
@@ -213,7 +220,7 @@ Desktop-приложение для визуального моделирова�
 Обновлять `architecture.md`, если:
 - появился новый слой;
 - изменены границы между renderer/main/preload;
-- добавлен scanner или AI module;
+- добавлен command adapter, query layer или AI integration boundary;
 - изменена схема хранения.
 
 Обновлять `commands.md`, если:

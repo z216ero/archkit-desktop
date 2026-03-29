@@ -2,6 +2,11 @@
 
 Desktop knowledge map / architecture explorer for modeling internal systems, dependencies, configs, jobs, APIs, databases, and integrations.
 
+Current direction:
+- manual architecture modeling and system passports;
+- external repository analysis through GitHub MCP / Context7 MCP;
+- controlled mutations through typed commands and the internal adapter layer.
+
 ## Current Status
 Phase 0 - Foundation.
 
@@ -13,7 +18,7 @@ Implemented:
 - create / open / save project flow
 - minimal landscape vs system details navigation shell
 - placeholder UI layout with sidebar, canvas, and details panel
-- persistence abstraction and foundation services for future scanner / AI modules
+- persistence abstraction and foundation services for command-driven automation
 
 ## Install
 ```bash
@@ -44,4 +49,4 @@ npm test
 Projects are stored as `.archkit` JSON documents with `formatVersion` for future migrations.
 
 ## Next Step
-Phase 1 will introduce the real systems landscape: create/edit systems, create/edit relations, and deeper navigation into system details.
+The next product focus is the command / adapter layer and navigation polish for the explorer and system details views.
