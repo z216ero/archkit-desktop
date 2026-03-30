@@ -3,8 +3,9 @@
 ## Current Direction
 Phase 4 - MCP-compatible Command Layer.
 
-The product is now centered on three flows:
+The product is now centered on four flows:
 - manual modeling in the UI;
+- analyst workspace for project notes and business processes;
 - external AI analysis of repositories through GitHub MCP and Context7 MCP;
 - controlled mutation of the desktop project through typed commands and an internal MCP-like adapter.
 
@@ -43,6 +44,12 @@ Responsibilities:
 
 This layer must stay renderer-agnostic and Electron-agnostic where possible.
 
+The tree/navigation helper now exposes a system-centric project tree view model:
+- the domain project remains flat and `systemId`-based;
+- the renderer composes a hierarchical tree for browsing and search;
+- top-level groups are `Системы`, `Процессы`, and `Общие заметки`;
+- each system lazily exposes `Обзор`, `Бэкенд`, `API`, `Базы данных`, `Процедуры`, `Интеграции`, `Джобы`, `Конфиги`, `Документы`, and `Заметки`.
+
 ### Renderer
 Responsibilities:
 - shell layout;
@@ -74,6 +81,7 @@ Current command groups:
 - system CRUD commands;
 - relation CRUD commands;
 - navigation commands;
+- project note and business process commands;
 - system passport commands for docs, configs, jobs, integrations, databases, procedures, and API endpoints.
 
 Commands return a normalized `CommandResult` that can carry state patches and entity refs.
@@ -84,6 +92,9 @@ Read-only operations are separated from mutations in the MCP adapter.
 
 Supported read queries include:
 - project summary;
+- project workspace summary;
+- project notes;
+- business processes;
 - list systems;
 - get system by id;
 - get system by name;
@@ -108,6 +119,7 @@ This is not a transport server yet. The next step can be wrapped as:
 Navigation is IDE-like:
 - left sidebar tree is the main explorer;
 - top tabs hold landscape and system views;
+- a dedicated project analysis tab holds analyst workspace content;
 - system details tabs live inside a system tab;
 - selection, active tab, and open tabs stay synchronized through the renderer session state.
 
@@ -119,6 +131,13 @@ Within the landscape editor:
 - context menus expose system, relation, and empty-canvas actions;
 - the canvas keeps transient layout state for node positions so selection and menus do not reset movement;
 - future diagram item types can be introduced without turning the inspector back into a long CRUD form.
+- analyst-only process diagrams are rendered in a dedicated project workspace with text blocks, links, and project notes.
+
+The sidebar tree explorer is now system-centric:
+- project content is grouped by system first, not by entity kind;
+- each system node expands into overview and internal sections;
+- section nodes load their children lazily in the renderer;
+- top-level process and global note groups remain outside systems.
 
 The project file does not store UI navigation state.
 

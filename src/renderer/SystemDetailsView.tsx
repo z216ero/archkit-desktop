@@ -264,19 +264,32 @@ function ReferenceChecklist(props: {
   );
 }
 
-function useSelectedItemId<T extends { id: string }>(items: T[]) {
+function useSelectedItemId<T extends { id: string }>(items: T[], systemId: string, tab: SystemDetailsTab) {
+  const focusedId = useAppStore((state) => state.systemEntityFocus[systemId]?.[tab] ?? null);
+  const consumeSystemEntityFocus = useAppStore((state) => state.consumeSystemEntityFocus);
   const [selectedId, setSelectedId] = useState<string | null>(items[0]?.id ?? null);
 
   useEffect(() => {
     if (items.length === 0) {
       setSelectedId(null);
+      if (focusedId) {
+        consumeSystemEntityFocus(systemId, tab);
+      }
+      return;
+    }
+
+    if (focusedId && items.some((item) => item.id === focusedId)) {
+      if (selectedId !== focusedId) {
+        setSelectedId(focusedId);
+      }
+      consumeSystemEntityFocus(systemId, tab);
       return;
     }
 
     if (!selectedId || !items.some((item) => item.id === selectedId)) {
       setSelectedId(items[0].id);
     }
-  }, [items, selectedId]);
+  }, [consumeSystemEntityFocus, focusedId, items, selectedId, systemId, tab]);
 
   return [selectedId, setSelectedId] as const;
 }
@@ -462,7 +475,7 @@ function DocsTab({ system }: { system: System }) {
   const createSystemDoc = useAppStore((state) => state.createSystemDoc);
   const editSystemDoc = useAppStore((state) => state.editSystemDoc);
   const removeSystemDoc = useAppStore((state) => state.removeSystemDoc);
-  const [selectedId, setSelectedId] = useSelectedItemId(system.docs);
+  const [selectedId, setSelectedId] = useSelectedItemId(system.docs, system.id, 'docs');
   const selectedDoc = system.docs.find((item) => item.id === selectedId) ?? null;
 
   return (
@@ -539,7 +552,7 @@ function ApiTab({ system }: { system: System }) {
   const createApiEndpoint = useAppStore((state) => state.createApiEndpoint);
   const editApiEndpoint = useAppStore((state) => state.editApiEndpoint);
   const removeApiEndpoint = useAppStore((state) => state.removeApiEndpoint);
-  const [selectedId, setSelectedId] = useSelectedItemId(system.apiEndpoints);
+  const [selectedId, setSelectedId] = useSelectedItemId(system.apiEndpoints, system.id, 'api');
   const selectedItem = system.apiEndpoints.find((item) => item.id === selectedId) ?? null;
 
   return (
@@ -613,7 +626,7 @@ function DatabaseTab({ system }: { system: System }) {
   const createDatabase = useAppStore((state) => state.createDatabase);
   const editDatabase = useAppStore((state) => state.editDatabase);
   const removeDatabase = useAppStore((state) => state.removeDatabase);
-  const [selectedId, setSelectedId] = useSelectedItemId(system.databases);
+  const [selectedId, setSelectedId] = useSelectedItemId(system.databases, system.id, 'database');
   const selectedItem = system.databases.find((item) => item.id === selectedId) ?? null;
   const configOptions = system.configs.map((config) => ({ value: config.id, label: `${config.key}${config.environment ? ` · ${config.environment}` : ''}` }));
 
@@ -716,7 +729,7 @@ function ProceduresTab({ system }: { system: System }) {
   const createProcedure = useAppStore((state) => state.createProcedure);
   const editProcedure = useAppStore((state) => state.editProcedure);
   const removeProcedure = useAppStore((state) => state.removeProcedure);
-  const [selectedId, setSelectedId] = useSelectedItemId(system.procedures);
+  const [selectedId, setSelectedId] = useSelectedItemId(system.procedures, system.id, 'procedures');
   const selectedItem = system.procedures.find((item) => item.id === selectedId) ?? null;
   const databaseOptions = system.databases.map((database) => ({ value: database.id, label: `${database.name}${database.engine ? ` · ${database.engine}` : ''}` }));
   const jobOptions = system.jobs.map((job) => ({ value: job.id, label: job.name }));
@@ -819,7 +832,7 @@ function JobsTab({ system }: { system: System }) {
   const createJob = useAppStore((state) => state.createJob);
   const editJob = useAppStore((state) => state.editJob);
   const removeJob = useAppStore((state) => state.removeJob);
-  const [selectedId, setSelectedId] = useSelectedItemId(system.jobs);
+  const [selectedId, setSelectedId] = useSelectedItemId(system.jobs, system.id, 'jobs');
   const selectedItem = system.jobs.find((item) => item.id === selectedId) ?? null;
   const systemOptions = (project?.systems ?? []).filter((item) => item.id !== system.id).map((item) => ({ value: item.id, label: item.name }));
   const databaseOptions = system.databases.map((database) => ({ value: database.id, label: database.name }));
@@ -937,7 +950,7 @@ function ConfigsTab({ system }: { system: System }) {
   const createConfigEntry = useAppStore((state) => state.createConfigEntry);
   const editConfigEntry = useAppStore((state) => state.editConfigEntry);
   const removeConfigEntry = useAppStore((state) => state.removeConfigEntry);
-  const [selectedId, setSelectedId] = useSelectedItemId(system.configs);
+  const [selectedId, setSelectedId] = useSelectedItemId(system.configs, system.id, 'configs');
   const selectedItem = system.configs.find((item) => item.id === selectedId) ?? null;
   const databaseOptions = system.databases.map((database) => ({ value: database.id, label: database.name }));
   const integrationOptions = system.integrations.map((integration) => ({ value: integration.id, label: integration.name }));
@@ -1036,7 +1049,7 @@ function IntegrationsTab({ system }: { system: System }) {
   const createIntegration = useAppStore((state) => state.createIntegration);
   const editIntegration = useAppStore((state) => state.editIntegration);
   const removeIntegration = useAppStore((state) => state.removeIntegration);
-  const [selectedId, setSelectedId] = useSelectedItemId(system.integrations);
+  const [selectedId, setSelectedId] = useSelectedItemId(system.integrations, system.id, 'integrations');
   const selectedItem = system.integrations.find((item) => item.id === selectedId) ?? null;
   const systemOptions = (project?.systems ?? []).filter((item) => item.id !== system.id).map((item) => ({ value: item.id, label: item.name }));
   const configOptions = system.configs.map((config) => ({ value: config.id, label: config.key }));
@@ -1167,7 +1180,7 @@ function NotesTab({ system }: { system: System }) {
   const createSystemNote = useAppStore((state) => state.createSystemNote);
   const editSystemNote = useAppStore((state) => state.editSystemNote);
   const removeSystemNote = useAppStore((state) => state.removeSystemNote);
-  const [selectedId, setSelectedId] = useSelectedItemId(system.notes);
+  const [selectedId, setSelectedId] = useSelectedItemId(system.notes, system.id, 'notes');
   const selectedItem = system.notes.find((item) => item.id === selectedId) ?? null;
 
   return (

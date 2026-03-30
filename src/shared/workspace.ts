@@ -17,16 +17,28 @@ export type WorkspaceTab =
     }
   | {
       id: string;
+      type: 'project';
+    }
+  | {
+      id: string;
       type: 'system';
       systemId: string;
     };
 
 export const LANDSCAPE_TAB_ID = 'landscape';
+export const PROJECT_TAB_ID = 'project';
 
 export function createLandscapeTab(): WorkspaceTab {
   return {
     id: LANDSCAPE_TAB_ID,
     type: 'landscape',
+  };
+}
+
+export function createProjectTab(): WorkspaceTab {
+  return {
+    id: PROJECT_TAB_ID,
+    type: 'project',
   };
 }
 

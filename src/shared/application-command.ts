@@ -125,7 +125,7 @@ export const createRelationCommandPayloadSchema = z
 
 export const updateRelationChangesSchema = z
   .object({
-    name: z.string().trim().min(1).optional(),
+    name: z.string().optional(),
     description: z.string().optional(),
     type: z.enum(RELATION_TYPES).optional(),
     direction: z.enum(RELATION_DIRECTIONS).optional(),
@@ -501,6 +501,164 @@ export const noteUpdateSchema = z
   })
   .strict();
 
+export const projectNoteCreateSchema = z
+  .object({
+    name: z.string().trim().min(1).optional(),
+    description: z.string().optional(),
+    tags: z.array(z.string()).optional(),
+    metadata: entityMetadataSchema,
+  })
+  .strict();
+
+export const projectNoteUpdateSchema = z
+  .object({
+    noteId: z.string().min(1),
+    changes: z
+      .object({
+        name: z.string().trim().min(1).optional(),
+        description: z.string().optional(),
+        tags: z.array(z.string()).optional(),
+        metadata: entityMetadataSchema,
+      })
+      .strict()
+      .refine(hasOwnKeys, {
+        message: 'Нужно передать хотя бы одно изменение.',
+      }),
+  })
+  .strict();
+
+export const businessProcessCreateSchema = z
+  .object({
+    name: z.string().trim().min(1).optional(),
+    description: z.string().optional(),
+    relatedSystemIds: z.array(z.string()).optional(),
+    metadata: entityMetadataSchema,
+  })
+  .strict();
+
+export const businessProcessUpdateSchema = z
+  .object({
+    processId: z.string().min(1),
+    changes: z
+      .object({
+        name: z.string().trim().min(1).optional(),
+        description: z.string().optional(),
+        relatedSystemIds: z.array(z.string()).optional(),
+        metadata: entityMetadataSchema,
+      })
+      .strict()
+      .refine(hasOwnKeys, {
+        message: 'Нужно передать хотя бы одно изменение.',
+      }),
+  })
+  .strict();
+
+export const processNoteCreateSchema = z
+  .object({
+    processId: z.string().min(1),
+    name: z.string().trim().min(1).optional(),
+    description: z.string().optional(),
+    tags: z.array(z.string()).optional(),
+    metadata: entityMetadataSchema,
+  })
+  .strict();
+
+export const processNoteUpdateSchema = z
+  .object({
+    processId: z.string().min(1),
+    noteId: z.string().min(1),
+    changes: z
+      .object({
+        name: z.string().trim().min(1).optional(),
+        description: z.string().optional(),
+        tags: z.array(z.string()).optional(),
+        metadata: entityMetadataSchema,
+      })
+      .strict()
+      .refine(hasOwnKeys, {
+        message: 'РќСѓР¶РЅРѕ РїРµСЂРµРґР°С‚СЊ С…РѕС‚СЏ Р±С‹ РѕРґРЅРѕ РёР·РјРµРЅРµРЅРёРµ.',
+      }),
+  })
+  .strict();
+
+export const processBlockCreateSchema = z
+  .object({
+    processId: z.string().min(1),
+    title: z.string().trim().min(1).optional(),
+    content: z.string().optional(),
+    kind: z.enum(['step', 'decision', 'note', 'action']).optional(),
+    position: z
+      .object({
+        x: z.number(),
+        y: z.number(),
+      })
+      .optional(),
+    width: z.number().positive().optional(),
+    height: z.number().positive().optional(),
+    relatedSystemIds: z.array(z.string()).optional(),
+    tags: z.array(z.string()).optional(),
+  })
+  .strict();
+
+export const processBlockUpdateSchema = z
+  .object({
+    processId: z.string().min(1),
+    blockId: z.string().min(1),
+    changes: z
+      .object({
+        title: z.string().trim().min(1).optional(),
+        content: z.string().optional(),
+        kind: z.enum(['step', 'decision', 'note', 'action']).optional(),
+        position: z
+          .object({
+            x: z.number(),
+            y: z.number(),
+          })
+          .optional(),
+        width: z.number().positive().optional(),
+        height: z.number().positive().optional(),
+        relatedSystemIds: z.array(z.string()).optional(),
+        tags: z.array(z.string()).optional(),
+      })
+      .strict()
+      .refine(hasOwnKeys, {
+        message: 'Нужно передать хотя бы одно изменение.',
+      }),
+  })
+  .strict();
+
+export const processLinkCreateSchema = z
+  .object({
+    processId: z.string().min(1),
+    sourceBlockId: z.string().min(1),
+    targetBlockId: z.string().min(1),
+    label: z.string().optional(),
+    description: z.string().optional(),
+    kind: z.enum(['flow', 'decision', 'handoff', 'manual']).optional(),
+  })
+  .strict();
+
+export const processLinkUpdateSchema = z
+  .object({
+    processId: z.string().min(1),
+    linkId: z.string().min(1),
+    changes: z
+      .object({
+        label: z.string().optional(),
+        description: z.string().optional(),
+        sourceBlockId: z.string().min(1).optional(),
+        targetBlockId: z.string().min(1).optional(),
+        kind: z.enum(['flow', 'decision', 'handoff', 'manual']).optional(),
+      })
+      .strict()
+      .refine(hasOwnKeys, {
+        message: 'Нужно передать хотя бы одно изменение.',
+      }),
+  })
+  .strict();
+
+export const openProjectWorkspaceTabCommandPayloadSchema = z.object({}).strict();
+
 export const updateProjectMetadataCommandPayloadSchema = z
   .object({
     name: z.string().trim().min(1).optional(),
@@ -576,6 +734,35 @@ export type DeleteSystemNoteCommandPayload = {
   systemId: string;
   noteId: string;
 };
+export type AddProjectNoteCommandPayload = z.infer<typeof projectNoteCreateSchema>;
+export type UpdateProjectNoteCommandPayload = z.infer<typeof projectNoteUpdateSchema>;
+export type DeleteProjectNoteCommandPayload = {
+  noteId: string;
+};
+export type AddBusinessProcessCommandPayload = z.infer<typeof businessProcessCreateSchema>;
+export type UpdateBusinessProcessCommandPayload = z.infer<typeof businessProcessUpdateSchema>;
+export type DeleteBusinessProcessCommandPayload = {
+  processId: string;
+};
+export type AddProcessNoteCommandPayload = z.infer<typeof processNoteCreateSchema>;
+export type UpdateProcessNoteCommandPayload = z.infer<typeof processNoteUpdateSchema>;
+export type DeleteProcessNoteCommandPayload = {
+  processId: string;
+  noteId: string;
+};
+export type AddProcessBlockCommandPayload = z.infer<typeof processBlockCreateSchema>;
+export type UpdateProcessBlockCommandPayload = z.infer<typeof processBlockUpdateSchema>;
+export type DeleteProcessBlockCommandPayload = {
+  processId: string;
+  blockId: string;
+};
+export type AddProcessLinkCommandPayload = z.infer<typeof processLinkCreateSchema>;
+export type UpdateProcessLinkCommandPayload = z.infer<typeof processLinkUpdateSchema>;
+export type DeleteProcessLinkCommandPayload = {
+  processId: string;
+  linkId: string;
+};
+export type OpenProjectWorkspaceTabCommandPayload = z.infer<typeof openProjectWorkspaceTabCommandPayloadSchema>;
 
 export type ApplicationCommand =
   | { type: 'createProject'; payload: CreateProjectCommandPayload }
@@ -615,7 +802,23 @@ export type ApplicationCommand =
   | { type: 'deleteIntegration'; payload: DeleteIntegrationCommandPayload }
   | { type: 'addSystemNote'; payload: AddSystemNoteCommandPayload }
   | { type: 'updateSystemNote'; payload: UpdateSystemNoteCommandPayload }
-  | { type: 'deleteSystemNote'; payload: DeleteSystemNoteCommandPayload };
+  | { type: 'deleteSystemNote'; payload: DeleteSystemNoteCommandPayload }
+  | { type: 'addProjectNote'; payload: AddProjectNoteCommandPayload }
+  | { type: 'updateProjectNote'; payload: UpdateProjectNoteCommandPayload }
+  | { type: 'deleteProjectNote'; payload: DeleteProjectNoteCommandPayload }
+  | { type: 'addBusinessProcess'; payload: AddBusinessProcessCommandPayload }
+  | { type: 'updateBusinessProcess'; payload: UpdateBusinessProcessCommandPayload }
+  | { type: 'deleteBusinessProcess'; payload: DeleteBusinessProcessCommandPayload }
+  | { type: 'addProcessNote'; payload: AddProcessNoteCommandPayload }
+  | { type: 'updateProcessNote'; payload: UpdateProcessNoteCommandPayload }
+  | { type: 'deleteProcessNote'; payload: DeleteProcessNoteCommandPayload }
+  | { type: 'addProcessBlock'; payload: AddProcessBlockCommandPayload }
+  | { type: 'updateProcessBlock'; payload: UpdateProcessBlockCommandPayload }
+  | { type: 'deleteProcessBlock'; payload: DeleteProcessBlockCommandPayload }
+  | { type: 'addProcessLink'; payload: AddProcessLinkCommandPayload }
+  | { type: 'updateProcessLink'; payload: UpdateProcessLinkCommandPayload }
+  | { type: 'deleteProcessLink'; payload: DeleteProcessLinkCommandPayload }
+  | { type: 'openProjectWorkspaceTab'; payload: OpenProjectWorkspaceTabCommandPayload };
 
 export type CommandErrorCode =
   | 'validation_error'
@@ -636,6 +839,10 @@ export interface CommandEntityRefs {
   systemId?: string;
   relationId?: string;
   tabId?: string;
+  noteId?: string;
+  processId?: string;
+  blockId?: string;
+  linkId?: string;
 }
 
 export interface ApplicationStateSnapshot {

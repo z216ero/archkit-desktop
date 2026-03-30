@@ -232,6 +232,14 @@ function normalizeProjectOperationalReferences(project: Project): Project {
   return {
     ...project,
     systems: project.systems.map((system) => normalizeSystemOperationalReferences(system, systemIds)),
+    processes: project.processes.map((process) => ({
+      ...process,
+      relatedSystemIds: process.relatedSystemIds.filter((id) => systemIds.has(id)),
+      blocks: process.blocks.map((block) => ({
+        ...block,
+        relatedSystemIds: block.relatedSystemIds.filter((id) => systemIds.has(id)),
+      })),
+    })),
   };
 }
 
@@ -367,6 +375,14 @@ export function deleteSystem(project: Project, systemId: string): Project {
     touchProject({
       ...project,
       systems: nextSystems,
+      processes: project.processes.map((process) => ({
+        ...process,
+        relatedSystemIds: process.relatedSystemIds.filter((id) => id !== systemId),
+        blocks: process.blocks.map((block) => ({
+          ...block,
+          relatedSystemIds: block.relatedSystemIds.filter((id) => id !== systemId),
+        })),
+      })),
       relations: project.relations.filter(
         (relation) => relation.sourceSystemId !== systemId && relation.targetSystemId !== systemId,
       ),

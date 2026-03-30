@@ -3,6 +3,7 @@ import { CloseProjectDialog } from './CloseProjectDialog';
 import { DetailsPanel } from './DetailsPanel';
 import { GraphCanvas } from './GraphCanvas';
 import { Icon } from './icons';
+import { ProjectAnalysisView } from './ProjectAnalysisView';
 import { SettingsDialog } from './SettingsDialog';
 import { ShortcutHelpDialog } from './ShortcutHelpDialog';
 import { Sidebar } from './Sidebar';
@@ -175,10 +176,19 @@ function LandscapeView() {
 function ActiveTabContent() {
   const tabs = useAppStore((state) => state.tabs);
   const activeTabId = useAppStore((state) => state.activeTabId);
+  const project = useAppStore((state) => state.currentProject);
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? null;
 
   if (!activeTab || activeTab.type === 'landscape') {
     return <LandscapeView />;
+  }
+
+  if (activeTab.type === 'project') {
+    if (!project) {
+      return <LandscapeView />;
+    }
+
+    return <ProjectAnalysisView project={project} />;
   }
 
   return <SystemDetailsView systemId={activeTab.systemId} />;

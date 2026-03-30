@@ -13,17 +13,17 @@ function DraftConnectionInspector() {
 
   return (
     <section className="details-block details-block--soft">
-      <div className="eyebrow">РЎРѕР·РґР°РЅРёРµ СЃРІСЏР·Рё</div>
-      <h3>Р’С‹Р±РµСЂРёС‚Рµ С†РµР»СЊ РЅР° canvas</h3>
+      <div className="eyebrow">Создание связи</div>
+      <h3>Выберите цель на canvas</h3>
       <div className="kv-list">
         <div>
-          <span>РСЃС‚РѕС‡РЅРёРє</span>
+          <span>Источник</span>
           <strong>{draft.sourceSystemName}</strong>
         </div>
       </div>
       <div className="details-actions">
         <button type="button" className="ghost" onClick={cancelConnectionDraft}>
-          РћС‚РјРµРЅРёС‚СЊ
+          Отменить
         </button>
       </div>
     </section>
@@ -43,20 +43,20 @@ function MultiSelectionInspector() {
 
   return (
     <section className="details-block details-block--soft">
-      <div className="eyebrow">РњРЅРѕР¶РµСЃС‚РІРµРЅРЅС‹Р№ РІС‹Р±РѕСЂ</div>
-      <h3>Р’С‹Р±СЂР°РЅРѕ {selectedSystemIds.length} СЃРёСЃС‚РµРј</h3>
+      <div className="eyebrow">Множественный выбор</div>
+      <h3>Выбрано {selectedSystemIds.length} систем</h3>
       <div className="kv-list">
         <div>
-          <span>РЎРёСЃС‚РµРјС‹</span>
+          <span>Системы</span>
           <strong>{selectedSystems.slice(0, 3).map((system) => system.name).join(', ')}</strong>
         </div>
       </div>
       <div className="details-actions">
         <button type="button" className="ghost" onClick={() => selectSystem(selectedSystemIds[0] ?? null)}>
-          РћСЃС‚Р°РІРёС‚СЊ С‚РѕР»СЊРєРѕ РїРµСЂРІСѓСЋ
+          Оставить только первую
         </button>
         <button type="button" className="ghost" onClick={() => selectSystem(null)}>
-          РЎРЅСЏС‚СЊ РІС‹Р±РѕСЂ
+          Снять выбор
         </button>
       </div>
     </section>
@@ -66,8 +66,8 @@ function MultiSelectionInspector() {
 function EmptyInspector() {
   return (
     <div className="empty-state">
-      <strong>РќРёС‡РµРіРѕ РЅРµ РІС‹Р±СЂР°РЅРѕ</strong>
-      <span>Р’С‹Р±РµСЂРёС‚Рµ СЃРёСЃС‚РµРјСѓ РёР»Рё СЃРІСЏР·СЊ РЅР° canvas. Р”Р»СЏ РґРµР№СЃС‚РІРёР№ РёСЃРїРѕР»СЊР·СѓР№С‚Рµ РџРљРњ РїРѕ СЌР»РµРјРµРЅС‚Сѓ РёР»Рё РїРѕ РїСѓСЃС‚РѕРјСѓ РјРµСЃС‚Сѓ.</span>
+      <strong>Ничего не выбрано</strong>
+      <span>Выберите систему или связь на canvas. Для действий используйте ПКМ по элементу или по пустому месту.</span>
     </div>
   );
 }
@@ -92,7 +92,7 @@ function SystemInspector() {
       <section className="details-block">
         <div className="details-header">
           <div>
-            <div className="eyebrow">РЎРёСЃС‚РµРјР°</div>
+            <div className="eyebrow">Система</div>
             <h3>{system.name}</h3>
           </div>
           <div className="details-actions details-actions--stacked">
@@ -104,32 +104,32 @@ function SystemInspector() {
                 beginConnectionFromSelection(system.id);
               }}
             >
-              РЎРѕР·РґР°С‚СЊ СЃРІСЏР·СЊ
+              Создать связь
             </button>
             <button type="button" className="ghost" onClick={() => openSystemTab(system.id)}>
-              РћС‚РєСЂС‹С‚СЊ РїР°СЃРїРѕСЂС‚
+              Открыть паспорт
             </button>
             <button type="button" className="ghost" onClick={() => openSystemTab(system.id, 'docs')}>
-              Р”РѕРєСѓРјРµРЅС‚С‹
+              Документы
             </button>
             <button
               type="button"
               className="danger"
               onClick={() => {
-                if (window.confirm(`РЈРґР°Р»РёС‚СЊ СЃРёСЃС‚РµРјСѓ "${system.name}"?`)) {
+                if (window.confirm(`Удалить систему "${system.name}"?`)) {
                   removeSystem(system.id);
                 }
               }}
             >
-              РЈРґР°Р»РёС‚СЊ СЃРёСЃС‚РµРјСѓ
+              Удалить систему
             </button>
           </div>
         </div>
 
-        <label htmlFor="system-name">РќР°Р·РІР°РЅРёРµ</label>
+        <label htmlFor="system-name">Название</label>
         <input id="system-name" type="text" value={system.name} onChange={(event) => editSystem(system.id, { name: event.target.value })} />
 
-        <label htmlFor="system-description">РћРїРёСЃР°РЅРёРµ</label>
+        <label htmlFor="system-description">Описание</label>
         <textarea
           id="system-description"
           value={system.description}
@@ -137,7 +137,7 @@ function SystemInspector() {
           rows={4}
         />
 
-        <label htmlFor="system-type">РўРёРї</label>
+        <label htmlFor="system-type">Тип</label>
         <select id="system-type" value={system.type} onChange={(event) => editSystem(system.id, { type: event.target.value as SystemType })}>
           {SYSTEM_TYPES.map((type) => (
             <option key={type} value={type}>
@@ -146,7 +146,7 @@ function SystemInspector() {
           ))}
         </select>
 
-        <label htmlFor="system-tags">РўРµРіРё</label>
+        <label htmlFor="system-tags">Теги</label>
         <input
           id="system-tags"
           type="text"
@@ -159,7 +159,7 @@ function SystemInspector() {
                 .filter(Boolean),
             })
           }
-          placeholder="backend, РїР»Р°С‚РµР¶Рё, legacy"
+          placeholder="backend, платежи, legacy"
         />
       </section>
     </>
@@ -185,7 +185,7 @@ function RelationInspector() {
       <section className="details-block">
         <div className="details-header">
           <div>
-            <div className="eyebrow">РЎРІСЏР·СЊ</div>
+            <div className="eyebrow">Связь</div>
             <h3>{relation.name}</h3>
           </div>
           <div className="details-actions details-actions--stacked">
@@ -198,26 +198,26 @@ function RelationInspector() {
                 })
               }
             >
-              РЎРјРµРЅРёС‚СЊ РЅР°РїСЂР°РІР»РµРЅРёРµ
+              Сменить направление
             </button>
             <button
               type="button"
               className="danger"
               onClick={() => {
-                if (window.confirm(`РЈРґР°Р»РёС‚СЊ СЃРІСЏР·СЊ "${relation.name}"?`)) {
+                if (window.confirm(`Удалить связь "${relation.name}"?`)) {
                   removeRelation(relation.id);
                 }
               }}
             >
-              РЈРґР°Р»РёС‚СЊ СЃРІСЏР·СЊ
+              Удалить связь
             </button>
           </div>
         </div>
 
-        <label htmlFor="relation-name">РџРѕРґРїРёСЃСЊ</label>
+        <label htmlFor="relation-name">Подпись</label>
         <input id="relation-name" type="text" value={relation.name} onChange={(event) => editRelation(relation.id, { name: event.target.value })} />
 
-        <label htmlFor="relation-description">РћРїРёСЃР°РЅРёРµ</label>
+        <label htmlFor="relation-description">Описание</label>
         <textarea
           id="relation-description"
           value={relation.description}
@@ -225,7 +225,7 @@ function RelationInspector() {
           rows={3}
         />
 
-        <label htmlFor="relation-type">РўРёРї СЃРІСЏР·Рё</label>
+        <label htmlFor="relation-type">Тип связи</label>
         <select id="relation-type" value={relation.type} onChange={(event) => editRelation(relation.id, { type: event.target.value as RelationType })}>
           {RELATION_TYPES.map((type) => (
             <option key={type} value={type}>
@@ -234,7 +234,7 @@ function RelationInspector() {
           ))}
         </select>
 
-        <label htmlFor="relation-direction">РќР°РїСЂР°РІР»РµРЅРёРµ</label>
+        <label htmlFor="relation-direction">Направление</label>
         <select
           id="relation-direction"
           value={relation.direction}
@@ -242,21 +242,21 @@ function RelationInspector() {
         >
           {RELATION_DIRECTIONS.map((direction) => (
             <option key={direction} value={direction}>
-              {direction === 'bidirectional' ? 'Р”РІСѓРЅР°РїСЂР°РІР»РµРЅРЅРѕРµ' : 'РћС‚ РёСЃС‚РѕС‡РЅРёРєР° Рє С†РµР»Рё'}
+              {direction === 'bidirectional' ? 'Двунаправленное' : 'От источника к цели'}
             </option>
           ))}
         </select>
       </section>
 
       <section className="details-block details-block--soft">
-        <div className="eyebrow">РЎРІСЏР·Р°РЅРЅС‹Рµ СЃРёСЃС‚РµРјС‹</div>
+        <div className="eyebrow">Связанные системы</div>
         <div className="kv-list">
           <div>
-            <span>РСЃС‚РѕС‡РЅРёРє</span>
+            <span>Источник</span>
             <strong>{sourceSystemName}</strong>
           </div>
           <div>
-            <span>Р¦РµР»СЊ</span>
+            <span>Цель</span>
             <strong>{targetSystemName}</strong>
           </div>
         </div>

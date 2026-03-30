@@ -4,11 +4,13 @@ const assert = require('node:assert/strict');
 const {
   FileProjectRepository,
   addApiEndpointToSystem,
+  addBusinessProcess,
   addConfigEntryToSystem,
   addDatabaseToSystem,
   addIntegrationToSystem,
   addJobToSystem,
   addRelation,
+  addProjectNote,
   addStoredProcedureToSystem,
   addSystem,
   addSystemDoc,
@@ -62,6 +64,8 @@ test('validates a project file', () => {
   project = addConfigEntryToSystem(project, project.systems[0].id, { key: 'PaymentsDb' }).project;
   project = addIntegrationToSystem(project, project.systems[0].id, { name: 'ERP sync' }).project;
   project = addSystemNote(project, project.systems[0].id, { name: 'Note' }).project;
+  project = addProjectNote(project, { name: 'Project note' });
+  project = addBusinessProcess(project, { name: 'Onboarding flow', relatedSystemIds: [project.systems[0].id] });
   project = addRelation(project, {
     name: 'Uses',
     sourceSystemId: project.systems[0].id,
@@ -82,6 +86,8 @@ test('validates a project file', () => {
   assert.equal(validation.data.project.systems[0].configs.length, 1);
   assert.equal(validation.data.project.systems[0].integrations.length, 1);
   assert.equal(validation.data.project.systems[0].notes.length, 1);
+  assert.equal(validation.data.project.notes.length, 1);
+  assert.equal(validation.data.project.processes.length, 1);
 });
 
 test('cleans internal references when deleting config and system entries', () => {

@@ -464,6 +464,212 @@ const registry: Record<string, McpToolDefinition<any>> = {
     mappedCommand: 'deleteSystemNote',
     readOnly: false,
   },
+  add_project_note: {
+    name: 'add_project_note',
+    description: 'Добавить заметку в проект.',
+    inputSchema: z
+      .object({
+        name: z.string().trim().min(1).optional(),
+        description: z.string().optional(),
+        tags: z.array(z.string()).optional(),
+        metadata: z.record(z.string(), z.unknown()).optional(),
+      })
+      .strict(),
+    mappedCommand: 'addProjectNote',
+    readOnly: false,
+  },
+  update_project_note: {
+    name: 'update_project_note',
+    description: 'Обновить заметку проекта.',
+    inputSchema: z
+      .object({
+        noteId: z.string().min(1),
+        changes: z.record(z.string(), z.unknown()),
+      })
+      .strict(),
+    mappedCommand: 'updateProjectNote',
+    readOnly: false,
+  },
+  delete_project_note: {
+    name: 'delete_project_note',
+    description: 'Удалить заметку проекта.',
+    inputSchema: z
+      .object({
+        noteId: z.string().min(1),
+      })
+      .strict(),
+    mappedCommand: 'deleteProjectNote',
+    readOnly: false,
+  },
+  add_business_process: {
+    name: 'add_business_process',
+    description: 'Добавить бизнес-процесс в проект.',
+    inputSchema: z
+      .object({
+        name: z.string().trim().min(1).optional(),
+        description: z.string().optional(),
+        relatedSystemIds: z.array(z.string()).optional(),
+        metadata: z.record(z.string(), z.unknown()).optional(),
+      })
+      .strict(),
+    mappedCommand: 'addBusinessProcess',
+    readOnly: false,
+  },
+  update_business_process: {
+    name: 'update_business_process',
+    description: 'Обновить бизнес-процесс.',
+    inputSchema: z
+      .object({
+        processId: z.string().min(1),
+        changes: z.record(z.string(), z.unknown()),
+      })
+      .strict(),
+    mappedCommand: 'updateBusinessProcess',
+    readOnly: false,
+  },
+  delete_business_process: {
+    name: 'delete_business_process',
+    description: 'Удалить бизнес-процесс.',
+    inputSchema: z
+      .object({
+        processId: z.string().min(1),
+      })
+      .strict(),
+    mappedCommand: 'deleteBusinessProcess',
+    readOnly: false,
+  },
+  add_process_note: {
+    name: 'add_process_note',
+    description: 'Р”РѕР±Р°РІРёС‚СЊ Р·Р°РјРµС‚РєСѓ РІ Р±РёР·РЅРµСЃ-РїСЂРѕС†РµСЃСЃ.',
+    inputSchema: z
+      .object({
+        processId: z.string().min(1),
+        name: z.string().trim().min(1).optional(),
+        description: z.string().optional(),
+        tags: z.array(z.string()).optional(),
+        metadata: z.record(z.string(), z.unknown()).optional(),
+      })
+      .strict(),
+    mappedCommand: 'addProcessNote',
+    readOnly: false,
+  },
+  update_process_note: {
+    name: 'update_process_note',
+    description: 'РћР±РЅРѕРІРёС‚СЊ Р·Р°РјРµС‚РєСѓ РІ Р±РёР·РЅРµСЃ-РїСЂРѕС†РµСЃСЃРµ.',
+    inputSchema: z
+      .object({
+        processId: z.string().min(1),
+        noteId: z.string().min(1),
+        changes: z.record(z.string(), z.unknown()),
+      })
+      .strict(),
+    mappedCommand: 'updateProcessNote',
+    readOnly: false,
+  },
+  delete_process_note: {
+    name: 'delete_process_note',
+    description: 'РЈРґР°Р»РёС‚СЊ Р·Р°РјРµС‚РєСѓ РёР· Р±РёР·РЅРµСЃ-РїСЂРѕС†РµСЃСЃР°.',
+    inputSchema: z
+      .object({
+        processId: z.string().min(1),
+        noteId: z.string().min(1),
+      })
+      .strict(),
+    mappedCommand: 'deleteProcessNote',
+    readOnly: false,
+  },
+  add_process_block: {
+    name: 'add_process_block',
+    description: 'Добавить блок в бизнес-процесс.',
+    inputSchema: z
+      .object({
+        processId: z.string().min(1),
+        title: z.string().trim().min(1).optional(),
+        content: z.string().optional(),
+        kind: z.enum(['step', 'decision', 'note', 'action']).optional(),
+        position: z.object({ x: z.number(), y: z.number() }).optional(),
+        width: z.number().positive().optional(),
+        height: z.number().positive().optional(),
+        relatedSystemIds: z.array(z.string()).optional(),
+        tags: z.array(z.string()).optional(),
+      })
+      .strict(),
+    mappedCommand: 'addProcessBlock',
+    readOnly: false,
+  },
+  update_process_block: {
+    name: 'update_process_block',
+    description: 'Обновить блок бизнес-процесса.',
+    inputSchema: z
+      .object({
+        processId: z.string().min(1),
+        blockId: z.string().min(1),
+        changes: z.record(z.string(), z.unknown()),
+      })
+      .strict(),
+    mappedCommand: 'updateProcessBlock',
+    readOnly: false,
+  },
+  delete_process_block: {
+    name: 'delete_process_block',
+    description: 'Удалить блок бизнес-процесса.',
+    inputSchema: z
+      .object({
+        processId: z.string().min(1),
+        blockId: z.string().min(1),
+      })
+      .strict(),
+    mappedCommand: 'deleteProcessBlock',
+    readOnly: false,
+  },
+  add_process_link: {
+    name: 'add_process_link',
+    description: 'Добавить связь между блоками бизнес-процесса.',
+    inputSchema: z
+      .object({
+        processId: z.string().min(1),
+        sourceBlockId: z.string().min(1),
+        targetBlockId: z.string().min(1),
+        label: z.string().optional(),
+        description: z.string().optional(),
+        kind: z.enum(['flow', 'decision', 'handoff', 'manual']).optional(),
+      })
+      .strict(),
+    mappedCommand: 'addProcessLink',
+    readOnly: false,
+  },
+  update_process_link: {
+    name: 'update_process_link',
+    description: 'Обновить связь между блоками бизнес-процесса.',
+    inputSchema: z
+      .object({
+        processId: z.string().min(1),
+        linkId: z.string().min(1),
+        changes: z.record(z.string(), z.unknown()),
+      })
+      .strict(),
+    mappedCommand: 'updateProcessLink',
+    readOnly: false,
+  },
+  delete_process_link: {
+    name: 'delete_process_link',
+    description: 'Удалить связь между блоками бизнес-процесса.',
+    inputSchema: z
+      .object({
+        processId: z.string().min(1),
+        linkId: z.string().min(1),
+      })
+      .strict(),
+    mappedCommand: 'deleteProcessLink',
+    readOnly: false,
+  },
+  open_project_workspace_tab: {
+    name: 'open_project_workspace_tab',
+    description: 'Открыть рабочее пространство аналитики проекта.',
+    inputSchema: z.object({}).strict(),
+    mappedCommand: 'openProjectWorkspaceTab',
+    readOnly: false,
+  },
   get_project_summary: {
     name: 'get_project_summary',
     description: 'Получить краткую сводку проекта.',
@@ -504,6 +710,46 @@ const registry: Record<string, McpToolDefinition<any>> = {
     name: 'get_system_details',
     description: 'Получить полные детали системы.',
     inputSchema: systemIdArgsSchema,
+    readOnly: true,
+  },
+  list_project_notes: {
+    name: 'list_project_notes',
+    description: 'Получить список проектных заметок.',
+    inputSchema: z.object({}).strict(),
+    readOnly: true,
+  },
+  list_business_processes: {
+    name: 'list_business_processes',
+    description: 'Получить список бизнес-процессов проекта.',
+    inputSchema: z.object({}).strict(),
+    readOnly: true,
+  },
+  list_process_notes: {
+    name: 'list_process_notes',
+    description: 'РџРѕР»СѓС‡РёС‚СЊ Р·Р°РјРµС‚РєРё РІ Р±РёР·РЅРµСЃ-РїСЂРѕС†РµСЃСЃР°С….',
+    inputSchema: z
+      .object({
+        processId: z.string().min(1).optional(),
+      })
+      .strict(),
+    readOnly: true,
+  },
+  get_business_process_by_id: {
+    name: 'get_business_process_by_id',
+    description: 'Получить бизнес-процесс по id.',
+    inputSchema: z.object({ processId: z.string().min(1) }).strict(),
+    readOnly: true,
+  },
+  get_business_process_by_name: {
+    name: 'get_business_process_by_name',
+    description: 'Получить бизнес-процесс по имени.',
+    inputSchema: z.object({ name: z.string().trim().min(1) }).strict(),
+    readOnly: true,
+  },
+  get_project_workspace_summary: {
+    name: 'get_project_workspace_summary',
+    description: 'Получить сводку аналитического workspace проекта.',
+    inputSchema: z.object({}).strict(),
     readOnly: true,
   },
 };
@@ -580,6 +826,7 @@ function getProjectSummary(project: Project | null) {
     description: project.description,
     systemCount: project.systems.length,
     relationCount: project.relations.length,
+    processCount: project.processes.length,
     noteCount: project.notes.length,
     tagCount: project.tags.length,
     updatedAt: project.updatedAt,
@@ -602,6 +849,33 @@ function getSystemSummary(system: System) {
     configs: system.configs.length,
     integrations: system.integrations.length,
     notes: system.notes.length,
+  };
+}
+
+function getBusinessProcessSummary(process: Project['processes'][number]) {
+  return {
+    id: process.id,
+    name: process.name,
+    description: process.description,
+    relatedSystemIds: process.relatedSystemIds,
+    blockCount: process.blocks.length,
+    linkCount: process.links.length,
+    noteCount: process.notes.length,
+    updatedAt: process.updatedAt,
+  };
+}
+
+function getProjectWorkspaceSummary(project: Project | null) {
+  if (!project) {
+    return null;
+  }
+
+  return {
+    ...getProjectSummary(project),
+    projectNotes: project.notes.length,
+    processesWithBlocks: project.processes.filter((process) => process.blocks.length > 0).length,
+    totalProcessBlocks: project.processes.reduce((count, process) => count + process.blocks.length, 0),
+    totalProcessLinks: project.processes.reduce((count, process) => count + process.links.length, 0),
   };
 }
 
@@ -723,6 +997,38 @@ export class McpCommandAdapter {
         return { type: 'updateSystemNote', payload: args };
       case 'deleteSystemNote':
         return { type: 'deleteSystemNote', payload: args };
+      case 'addProjectNote':
+        return { type: 'addProjectNote', payload: args };
+      case 'updateProjectNote':
+        return { type: 'updateProjectNote', payload: args };
+      case 'deleteProjectNote':
+        return { type: 'deleteProjectNote', payload: args };
+      case 'addBusinessProcess':
+        return { type: 'addBusinessProcess', payload: args };
+      case 'updateBusinessProcess':
+        return { type: 'updateBusinessProcess', payload: args };
+      case 'deleteBusinessProcess':
+        return { type: 'deleteBusinessProcess', payload: args };
+      case 'addProcessNote':
+        return { type: 'addProcessNote', payload: args };
+      case 'updateProcessNote':
+        return { type: 'updateProcessNote', payload: args };
+      case 'deleteProcessNote':
+        return { type: 'deleteProcessNote', payload: args };
+      case 'addProcessBlock':
+        return { type: 'addProcessBlock', payload: args };
+      case 'updateProcessBlock':
+        return { type: 'updateProcessBlock', payload: args };
+      case 'deleteProcessBlock':
+        return { type: 'deleteProcessBlock', payload: args };
+      case 'addProcessLink':
+        return { type: 'addProcessLink', payload: args };
+      case 'updateProcessLink':
+        return { type: 'updateProcessLink', payload: args };
+      case 'deleteProcessLink':
+        return { type: 'deleteProcessLink', payload: args };
+      case 'openProjectWorkspaceTab':
+        return { type: 'openProjectWorkspaceTab', payload: args };
       default:
         throw new Error(`Unsupported command type: ${commandType}`);
     }
@@ -805,6 +1111,77 @@ export class McpCommandAdapter {
           },
         };
       }
+      case 'list_project_notes':
+        return {
+          success: true,
+          toolName,
+          data: project?.notes ?? [],
+          warnings: project ? [] : ['Проект не открыт.'],
+        };
+      case 'list_business_processes':
+        return {
+          success: true,
+          toolName,
+          data: project?.processes.map((process) => getBusinessProcessSummary(process)) ?? [],
+          warnings: project ? [] : ['Проект не открыт.'],
+        };
+      case 'list_process_notes': {
+        const argsObject = args as { processId?: string };
+        const processId = typeof argsObject.processId === 'string' ? argsObject.processId : undefined;
+        const notes =
+          project?.processes
+            .filter((process) => !processId || process.id === processId)
+            .flatMap((process) =>
+              process.notes.map((note) => ({
+                id: note.id,
+                name: note.name,
+                description: note.description,
+                tags: note.tags,
+                processId: process.id,
+                updatedAt: note.updatedAt,
+              })),
+            ) ?? [];
+
+        return {
+          success: true,
+          toolName,
+          data: notes,
+          warnings: project ? [] : ['РџСЂРѕРµРєС‚ РЅРµ РѕС‚РєСЂС‹С‚.'],
+        };
+      }
+      case 'get_business_process_by_id': {
+        const { processId } = args as { processId: string };
+        const process = project?.processes.find((item) => item.id === processId) ?? null;
+        if (!process) {
+          return createFailureResult(toolName, 'not_found', ['Бизнес-процесс не найден.']);
+        }
+
+        return {
+          success: true,
+          toolName,
+          data: process,
+        };
+      }
+      case 'get_business_process_by_name': {
+        const { name } = args as { name: string };
+        const process = project?.processes.find((item) => item.name.trim().toLowerCase() === name.trim().toLowerCase()) ?? null;
+        if (!process) {
+          return createFailureResult(toolName, 'not_found', ['Бизнес-процесс не найден.']);
+        }
+
+        return {
+          success: true,
+          toolName,
+          data: process,
+        };
+      }
+      case 'get_project_workspace_summary':
+        return {
+          success: true,
+          toolName,
+          data: getProjectWorkspaceSummary(project),
+          warnings: project ? [] : ['Проект не открыт.'],
+        };
       default:
         return createFailureResult(toolName, 'unsupported_tool', [`Инструмент "${toolName}" не поддерживает чтение.`]);
     }

@@ -8,12 +8,23 @@ import {
   configUpdateSchema,
   databaseCreateSchema,
   databaseUpdateSchema,
+  businessProcessCreateSchema,
+  businessProcessUpdateSchema,
   integrationCreateSchema,
   integrationUpdateSchema,
   jobCreateSchema,
   jobUpdateSchema,
+  openProjectWorkspaceTabCommandPayloadSchema,
   noteCreateSchema,
   noteUpdateSchema,
+  projectNoteCreateSchema,
+  projectNoteUpdateSchema,
+  processNoteCreateSchema,
+  processNoteUpdateSchema,
+  processBlockCreateSchema,
+  processBlockUpdateSchema,
+  processLinkCreateSchema,
+  processLinkUpdateSchema,
   procedureCreateSchema,
   procedureUpdateSchema,
   createRelationCommandPayloadSchema,
@@ -39,7 +50,25 @@ import {
   type CommandResult,
 } from './application-command';
 import { ProjectFormatError, ProjectModelError } from './errors';
-import { buildProject, updateProject } from './project-service';
+import {
+  addBusinessProcess,
+  addProcessBlock,
+  addProcessLink,
+  addProcessNote,
+  addProjectNote,
+  buildProject,
+  deleteBusinessProcess,
+  deleteProcessBlock,
+  deleteProcessLink,
+  deleteProcessNote,
+  deleteProjectNote,
+  updateBusinessProcess,
+  updateProcessBlock,
+  updateProcessLink,
+  updateProcessNote,
+  updateProject,
+  updateProjectNote,
+} from './project-service';
 import { addRelation, deleteRelation, updateRelation } from './relation-service';
 import {
   addApiEndpointToSystem,
@@ -73,6 +102,7 @@ import {
 import {
   closeTab,
   createLandscapeTab,
+  createProjectTab,
   createSystemTab,
   findSystemTab,
   findTabById,
@@ -203,6 +233,8 @@ function getPayloadSchema(commandType: ApplicationCommand['type']): ZodType {
       return deleteRelationCommandPayloadSchema;
     case 'openLandscapeTab':
       return openLandscapeTabCommandPayloadSchema;
+    case 'openProjectWorkspaceTab':
+      return openProjectWorkspaceTabCommandPayloadSchema;
     case 'openSystemTab':
       return openSystemTabCommandPayloadSchema;
     case 'closeTab':
@@ -295,6 +327,59 @@ function getPayloadSchema(commandType: ApplicationCommand['type']): ZodType {
         .object({
           systemId: z.string().min(1),
           noteId: z.string().min(1),
+        })
+        .strict();
+    case 'addProjectNote':
+      return projectNoteCreateSchema;
+    case 'updateProjectNote':
+      return projectNoteUpdateSchema;
+    case 'deleteProjectNote':
+      return z
+        .object({
+          noteId: z.string().min(1),
+        })
+        .strict();
+    case 'addBusinessProcess':
+      return businessProcessCreateSchema;
+    case 'updateBusinessProcess':
+      return businessProcessUpdateSchema;
+    case 'deleteBusinessProcess':
+      return z
+        .object({
+          processId: z.string().min(1),
+        })
+        .strict();
+    case 'addProcessNote':
+      return processNoteCreateSchema;
+    case 'updateProcessNote':
+      return processNoteUpdateSchema;
+    case 'deleteProcessNote':
+      return z
+        .object({
+          processId: z.string().min(1),
+          noteId: z.string().min(1),
+        })
+        .strict();
+    case 'addProcessBlock':
+      return processBlockCreateSchema;
+    case 'updateProcessBlock':
+      return processBlockUpdateSchema;
+    case 'deleteProcessBlock':
+      return z
+        .object({
+          processId: z.string().min(1),
+          blockId: z.string().min(1),
+        })
+        .strict();
+    case 'addProcessLink':
+      return processLinkCreateSchema;
+    case 'updateProcessLink':
+      return processLinkUpdateSchema;
+    case 'deleteProcessLink':
+      return z
+        .object({
+          processId: z.string().min(1),
+          linkId: z.string().min(1),
         })
         .strict();
   }
@@ -1338,6 +1423,347 @@ async function dispatchCommand(host: ApplicationCommandHost, command: ValidatedC
       });
     }
 
+    case 'addProjectNote': {
+      if (!snapshot.currentProject) {
+        return failureResult('Нельзя добавить проектную заметку без открытого проекта.', [
+          {
+            code: 'invalid_operation',
+            message: 'Нельзя добавить проектную заметку без открытого проекта.',
+          },
+        ]);
+      }
+
+      const nextProject = addProjectNote(snapshot.currentProject, {
+        name: command.payload.name?.trim() || 'Новая заметка',
+        description: command.payload.description ?? '',
+        tags: command.payload.tags ?? [],
+        metadata: command.payload.metadata ?? {},
+      });
+      const createdNote = nextProject.notes.at(-1);
+
+      return successResult({
+        message: 'Проектная заметка добавлена.',
+        data: createdNote,
+        entityRefs: { projectId: nextProject.id, noteId: createdNote?.id },
+        sideEffects: ['project.note.created'],
+        statePatch: { currentProject: nextProject, isDirty: true },
+      });
+    }
+
+    case 'updateProjectNote': {
+      if (!snapshot.currentProject) {
+        return failureResult('Нельзя обновить проектную заметку без открытого проекта.', [
+          {
+            code: 'invalid_operation',
+            message: 'Нельзя обновить проектную заметку без открытого проекта.',
+          },
+        ]);
+      }
+
+      const nextProject = updateProjectNote(snapshot.currentProject, command.payload.noteId, command.payload.changes);
+      const updatedNote = nextProject.notes.find((note) => note.id === command.payload.noteId);
+
+      return successResult({
+        message: 'Проектная заметка обновлена.',
+        data: updatedNote,
+        entityRefs: { projectId: nextProject.id, noteId: command.payload.noteId },
+        sideEffects: ['project.note.updated'],
+        statePatch: { currentProject: nextProject, isDirty: true },
+      });
+    }
+
+    case 'deleteProjectNote': {
+      if (!snapshot.currentProject) {
+        return failureResult('Нельзя удалить проектную заметку без открытого проекта.', [
+          {
+            code: 'invalid_operation',
+            message: 'Нельзя удалить проектную заметку без открытого проекта.',
+          },
+        ]);
+      }
+
+      const nextProject = deleteProjectNote(snapshot.currentProject, command.payload.noteId);
+      return successResult({
+        message: 'Проектная заметка удалена.',
+        entityRefs: { projectId: nextProject.id, noteId: command.payload.noteId },
+        sideEffects: ['project.note.deleted'],
+        statePatch: { currentProject: nextProject, isDirty: true },
+      });
+    }
+
+    case 'addBusinessProcess': {
+      if (!snapshot.currentProject) {
+        return failureResult('Нельзя добавить процесс без открытого проекта.', [
+          {
+            code: 'invalid_operation',
+            message: 'Нельзя добавить процесс без открытого проекта.',
+          },
+        ]);
+      }
+
+      const nextProject = addBusinessProcess(snapshot.currentProject, {
+        name: command.payload.name?.trim() || 'Новый процесс',
+        description: command.payload.description ?? '',
+        relatedSystemIds: command.payload.relatedSystemIds ?? [],
+        metadata: command.payload.metadata ?? {},
+      });
+      const createdProcess = nextProject.processes.at(-1);
+
+      return successResult({
+        message: 'Процесс добавлен.',
+        data: createdProcess,
+        entityRefs: { projectId: nextProject.id, processId: createdProcess?.id },
+        sideEffects: ['project.process.created'],
+        statePatch: { currentProject: nextProject, isDirty: true },
+      });
+    }
+
+    case 'updateBusinessProcess': {
+      if (!snapshot.currentProject) {
+        return failureResult('Нельзя обновить процесс без открытого проекта.', [
+          {
+            code: 'invalid_operation',
+            message: 'Нельзя обновить процесс без открытого проекта.',
+          },
+        ]);
+      }
+
+      const nextProject = updateBusinessProcess(snapshot.currentProject, command.payload.processId, command.payload.changes);
+      const updatedProcess = nextProject.processes.find((process) => process.id === command.payload.processId);
+
+      return successResult({
+        message: 'Процесс обновлён.',
+        data: updatedProcess,
+        entityRefs: { projectId: nextProject.id, processId: command.payload.processId },
+        sideEffects: ['project.process.updated'],
+        statePatch: { currentProject: nextProject, isDirty: true },
+      });
+    }
+
+    case 'deleteBusinessProcess': {
+      if (!snapshot.currentProject) {
+        return failureResult('Нельзя удалить процесс без открытого проекта.', [
+          {
+            code: 'invalid_operation',
+            message: 'Нельзя удалить процесс без открытого проекта.',
+          },
+        ]);
+      }
+
+      const nextProject = deleteBusinessProcess(snapshot.currentProject, command.payload.processId);
+      return successResult({
+        message: 'Процесс удалён.',
+        entityRefs: { projectId: nextProject.id, processId: command.payload.processId },
+        sideEffects: ['project.process.deleted'],
+        statePatch: { currentProject: nextProject, isDirty: true },
+      });
+    }
+
+    case 'addProcessNote': {
+      if (!snapshot.currentProject) {
+        return failureResult('РќРµР»СЊР·СЏ РґРѕР±Р°РІРёС‚СЊ Р·Р°РјРµС‚РєСѓ РїСЂРѕС†РµСЃСЃР° Р±РµР· РѕС‚РєСЂС‹С‚РѕРіРѕ РїСЂРѕРµРєС‚Р°.', [
+          {
+            code: 'invalid_operation',
+            message: 'РќРµР»СЊР·СЏ РґРѕР±Р°РІРёС‚СЊ Р·Р°РјРµС‚РєСѓ РїСЂРѕС†РµСЃСЃР° Р±РµР· РѕС‚РєСЂС‹С‚РѕРіРѕ РїСЂРѕРµРєС‚Р°.',
+          },
+        ]);
+      }
+
+      const result = addProcessNote(snapshot.currentProject, command.payload.processId, {
+        name: command.payload.name,
+        description: command.payload.description,
+        tags: command.payload.tags,
+      });
+
+      return successResult({
+        message: 'Р—Р°РјРµС‚РєР° РїСЂРѕС†РµСЃСЃР° РґРѕР±Р°РІР»РµРЅР°.',
+        data: result.item,
+        entityRefs: { projectId: result.project.id, processId: command.payload.processId, noteId: result.item.id },
+        sideEffects: ['project.process.note.created'],
+        statePatch: { currentProject: result.project, isDirty: true },
+      });
+    }
+
+    case 'updateProcessNote': {
+      if (!snapshot.currentProject) {
+        return failureResult('РќРµР»СЊР·СЏ РѕР±РЅРѕРІРРёС‚СЊ Р·Р°РјРµС‚РєСѓ РїСЂРѕС†РµСЃСЃР° Р±РµР· РѕС‚РєСЂС‹С‚РѕРіРѕ РїСЂРѕРµРєС‚Р°.', [
+          {
+            code: 'invalid_operation',
+            message: 'РќРµР»СЊР·СЏ РѕР±РЅРѕРІРРёС‚СЊ Р·Р°РјРµС‚РєСѓ РїСЂРѕС†РµСЃСЃР° Р±РµР· РѕС‚РєСЂС‹С‚РѕРіРѕ РїСЂРѕРµРєС‚Р°.',
+          },
+        ]);
+      }
+
+      const nextProject = updateProcessNote(snapshot.currentProject, command.payload.processId, command.payload.noteId, command.payload.changes);
+      const updatedNote = nextProject.processes.find((process) => process.id === command.payload.processId)?.notes.find((note) => note.id === command.payload.noteId);
+
+      return successResult({
+        message: 'Р—Р°РјРµС‚РєР° РїСЂРѕС†РµСЃСЃР° РѕР±РЅРѕРІР»РµРЅР°.',
+        data: updatedNote,
+        entityRefs: { projectId: nextProject.id, processId: command.payload.processId, noteId: command.payload.noteId },
+        sideEffects: ['project.process.note.updated'],
+        statePatch: { currentProject: nextProject, isDirty: true },
+      });
+    }
+
+    case 'deleteProcessNote': {
+      if (!snapshot.currentProject) {
+        return failureResult('РќРµР»СЊР·СЏ СѓРґР°Р»РёС‚СЊ Р·Р°РјРµС‚РєСѓ РїСЂРѕС†РµСЃСЃР° Р±РµР· РѕС‚РєСЂС‹С‚РѕРіРѕ РїСЂРѕРµРєС‚Р°.', [
+          {
+            code: 'invalid_operation',
+            message: 'РќРµР»СЊР·СЏ СѓРґР°Р»РёС‚СЊ Р·Р°РјРµС‚РєСѓ РїСЂРѕС†РµСЃСЃР° Р±РµР· РѕС‚РєСЂС‹С‚РѕРіРѕ РїСЂРѕРµРєС‚Р°.',
+          },
+        ]);
+      }
+
+      const nextProject = deleteProcessNote(snapshot.currentProject, command.payload.processId, command.payload.noteId);
+      return successResult({
+        message: 'Р—Р°РјРµС‚РєР° РїСЂРѕС†РµСЃСЃР° СѓРґР°Р»РµРЅР°.',
+        entityRefs: { projectId: nextProject.id, processId: command.payload.processId, noteId: command.payload.noteId },
+        sideEffects: ['project.process.note.deleted'],
+        statePatch: { currentProject: nextProject, isDirty: true },
+      });
+    }
+
+    case 'addProcessBlock': {
+      if (!snapshot.currentProject) {
+        return failureResult('Нельзя добавить блок без открытого проекта.', [
+          {
+            code: 'invalid_operation',
+            message: 'Нельзя добавить блок без открытого проекта.',
+          },
+        ]);
+      }
+
+      const result = addProcessBlock(snapshot.currentProject, command.payload.processId, {
+        title: command.payload.title,
+        content: command.payload.content,
+        kind: command.payload.kind,
+        position: command.payload.position,
+        width: command.payload.width,
+        height: command.payload.height,
+        relatedSystemIds: command.payload.relatedSystemIds,
+        tags: command.payload.tags,
+      });
+
+      return successResult({
+        message: 'Блок процесса добавлен.',
+        data: result.item,
+        entityRefs: { projectId: result.project.id, processId: command.payload.processId, blockId: result.item.id },
+        sideEffects: ['project.process.block.created'],
+        statePatch: { currentProject: result.project, isDirty: true },
+      });
+    }
+
+    case 'updateProcessBlock': {
+      if (!snapshot.currentProject) {
+        return failureResult('Нельзя обновить блок без открытого проекта.', [
+          {
+            code: 'invalid_operation',
+            message: 'Нельзя обновить блок без открытого проекта.',
+          },
+        ]);
+      }
+
+      const nextProject = updateProcessBlock(snapshot.currentProject, command.payload.processId, command.payload.blockId, command.payload.changes);
+      const updatedBlock = nextProject.processes.find((process) => process.id === command.payload.processId)?.blocks.find((block) => block.id === command.payload.blockId);
+
+      return successResult({
+        message: 'Блок процесса обновлён.',
+        data: updatedBlock,
+        entityRefs: { projectId: nextProject.id, processId: command.payload.processId, blockId: command.payload.blockId },
+        sideEffects: ['project.process.block.updated'],
+        statePatch: { currentProject: nextProject, isDirty: true },
+      });
+    }
+
+    case 'deleteProcessBlock': {
+      if (!snapshot.currentProject) {
+        return failureResult('Нельзя удалить блок без открытого проекта.', [
+          {
+            code: 'invalid_operation',
+            message: 'Нельзя удалить блок без открытого проекта.',
+          },
+        ]);
+      }
+
+      const nextProject = deleteProcessBlock(snapshot.currentProject, command.payload.processId, command.payload.blockId);
+      return successResult({
+        message: 'Блок процесса удалён.',
+        entityRefs: { projectId: nextProject.id, processId: command.payload.processId, blockId: command.payload.blockId },
+        sideEffects: ['project.process.block.deleted'],
+        statePatch: { currentProject: nextProject, isDirty: true },
+      });
+    }
+
+    case 'addProcessLink': {
+      if (!snapshot.currentProject) {
+        return failureResult('Нельзя добавить связь между блоками без открытого проекта.', [
+          {
+            code: 'invalid_operation',
+            message: 'Нельзя добавить связь между блоками без открытого проекта.',
+          },
+        ]);
+      }
+
+      const result = addProcessLink(snapshot.currentProject, command.payload.processId, {
+        sourceBlockId: command.payload.sourceBlockId,
+        targetBlockId: command.payload.targetBlockId,
+        label: command.payload.label,
+        description: command.payload.description,
+        kind: command.payload.kind,
+      });
+
+      return successResult({
+        message: 'Связь процесса добавлена.',
+        data: result.item,
+        entityRefs: { projectId: result.project.id, processId: command.payload.processId, linkId: result.item.id },
+        sideEffects: ['project.process.link.created'],
+        statePatch: { currentProject: result.project, isDirty: true },
+      });
+    }
+
+    case 'updateProcessLink': {
+      if (!snapshot.currentProject) {
+        return failureResult('Нельзя обновить связь процесса без открытого проекта.', [
+          {
+            code: 'invalid_operation',
+            message: 'Нельзя обновить связь процесса без открытого проекта.',
+          },
+        ]);
+      }
+
+      const nextProject = updateProcessLink(snapshot.currentProject, command.payload.processId, command.payload.linkId, command.payload.changes);
+      const updatedLink = nextProject.processes.find((process) => process.id === command.payload.processId)?.links.find((link) => link.id === command.payload.linkId);
+
+      return successResult({
+        message: 'Связь процесса обновлена.',
+        data: updatedLink,
+        entityRefs: { projectId: nextProject.id, processId: command.payload.processId, linkId: command.payload.linkId },
+        sideEffects: ['project.process.link.updated'],
+        statePatch: { currentProject: nextProject, isDirty: true },
+      });
+    }
+
+    case 'deleteProcessLink': {
+      if (!snapshot.currentProject) {
+        return failureResult('Нельзя удалить связь процесса без открытого проекта.', [
+          {
+            code: 'invalid_operation',
+            message: 'Нельзя удалить связь процесса без открытого проекта.',
+          },
+        ]);
+      }
+
+      const nextProject = deleteProcessLink(snapshot.currentProject, command.payload.processId, command.payload.linkId);
+      return successResult({
+        message: 'Связь процесса удалена.',
+        entityRefs: { projectId: nextProject.id, processId: command.payload.processId, linkId: command.payload.linkId },
+        sideEffects: ['project.process.link.deleted'],
+        statePatch: { currentProject: nextProject, isDirty: true },
+      });
+    }
+
     case 'openLandscapeTab': {
       return successResult({
         message: 'Карта открыта.',
@@ -1346,6 +1772,22 @@ async function dispatchCommand(host: ApplicationCommandHost, command: ValidatedC
           {
             tabs: openTab(snapshot.tabs, createLandscapeTab()).tabs,
             activeTabId: LANDSCAPE_TAB_ID,
+            selectedRelationId: null,
+          },
+          snapshot,
+        ),
+      });
+    }
+
+    case 'openProjectWorkspaceTab': {
+      const nextTabsState = openTab(snapshot.tabs, createProjectTab());
+
+      return successResult({
+        message: 'Рабочее пространство аналитики открыто.',
+        sideEffects: ['workspace.tab.opened'],
+        statePatch: syncSelectionWithActiveTab(
+          {
+            ...nextTabsState,
             selectedRelationId: null,
           },
           snapshot,

@@ -1,15 +1,18 @@
 # Domain Model
 
 ## Current Scope
-Phase 4 focuses on architectural modeling and system passports. Repository-analysis review entities are no longer part of the active product direction.
+Phase 4 focuses on the MCP-compatible command layer plus an analyst-friendly workspace for project knowledge.
+
+Repository-analysis review entities are still out of scope as a direct UI workflow. Future passport ingestion will come through typed commands and the MCP-compatible adapter, not markdown import.
 
 ## Boundaries
 
 - Tabs, active tab, and other navigation state belong to renderer UI state only.
 - `.archkit` stores domain data, not UI state.
+- Tree Explorer is a renderer-only projection over domain data; it groups systems, docs, jobs, configs, integrations, and notes by `systemId` without changing the persisted model.
 - Automation and future MCP tooling must go through commands and shared services, not direct Zustand mutation.
 - Canvas tools, draft connections, hovered state, and inspector mode belong to the renderer interaction model.
-- Future analytical diagram items such as notes, groups, and process steps are reserved as UI/editor extensions first, not as hard requirements in the current project schema.
+- Analyst-oriented project data now lives in the domain model as first-class project content: project notes, business processes, process blocks, and process links.
 
 ## Core Entities
 
@@ -26,6 +29,7 @@ Fields:
 - `systems`
 - `relations`
 - `notes`
+- `processes`
 - `tags`
 
 ### System
@@ -85,6 +89,8 @@ Relation creation defaults in the canvas-first editor:
 - `direction = forward`;
 - `description = ""`.
 
+Relation editing allows temporarily empty names in the UI so inline renaming can replace the whole label without blocking on validation.
+
 ### Note
 Generic note attached to a project or system.
 
@@ -96,6 +102,45 @@ Fields:
 - `createdAt`
 - `updatedAt`
 - `tags`
+
+### BusinessProcess
+Project-level business process used for analyst workspaces and process visualization.
+
+Fields:
+- `id`
+- `name`
+- `description`
+- `metadata`
+- `createdAt`
+- `updatedAt`
+- `relatedSystemIds`
+- `blocks`
+- `links`
+
+### ProcessBlock
+Visual/text block inside a business process.
+
+Fields:
+- `id`
+- `title`
+- `content`
+- `kind`
+- `position`
+- `width`
+- `height`
+- `relatedSystemIds`
+- `tags`
+
+### ProcessLink
+Directed link between process blocks.
+
+Fields:
+- `id`
+- `sourceBlockId`
+- `targetBlockId`
+- `label`
+- `description`
+- `kind`
 
 ### Tag
 Reusable label entity.
@@ -243,3 +288,5 @@ Rules:
 - version upgrades should be backward-compatible where practical;
 - manual diagnostics must remain possible;
 - UI-specific navigation state must not be persisted in the file.
+
+Current schema version: `5`.

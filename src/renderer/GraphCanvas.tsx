@@ -5,7 +5,6 @@ import {
   Handle,
   ConnectionMode,
   MarkerType,
-  MiniMap,
   Position,
   ReactFlow,
   ReactFlowProvider,
@@ -488,13 +487,6 @@ function CanvasSurface() {
         proOptions={{ hideAttribution: true }}
       >
         <Background gap={24} color="rgba(114, 225, 198, 0.12)" />
-        <MiniMap
-          className="flow-minimap"
-          nodeColor={(node) => {
-            const system = project.systems.find((item) => item.id === node.id);
-            return system ? systemTypeColors[system.type] : '#72e1c6';
-          }}
-        />
         <Controls showInteractive={false} />
       </ReactFlow>
 

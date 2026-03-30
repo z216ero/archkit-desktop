@@ -1,8 +1,14 @@
-import { memo, useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import type { Project } from '../shared/domain';
-import { buildProjectTree, type ProjectTreeNode, type ProjectTreeSection } from '../shared/project-tree';
+import {
+  buildProjectTree,
+  createProjectTreeViewModel,
+  type ProjectTreeNode,
+  type ProjectTreeSection,
+} from '../shared/project-tree';
 import { Icon } from './icons';
 import { findSystemTab } from './tab-state';
+import type { SystemDetailsTab } from '../shared/workspace';
 import { useAppStore } from './store';
 
 type ContextMenuState = {
@@ -12,17 +18,62 @@ type ContextMenuState = {
 } | null;
 
 function createDefaultExpandedIds(tree: ProjectTreeNode) {
-  return new Set([
-    tree.id,
-    'group:systems',
-    'group:integrations',
-    'group:jobs',
-    'group:configs',
-    'group:docs',
-    'group:systems:backend',
-    'group:systems:frontend',
-    'group:systems:database',
-  ]);
+  return new Set([tree.id]);
+}
+
+function isSystemContentSection(section?: ProjectTreeSection): section is Exclude<ProjectTreeSection, 'processes' | 'global-notes'> {
+  return (
+    section === 'overview' ||
+    section === 'backend' ||
+    section === 'api' ||
+    section === 'database' ||
+    section === 'procedures' ||
+    section === 'integrations' ||
+    section === 'jobs' ||
+    section === 'configs' ||
+    section === 'docs' ||
+    section === 'notes'
+  );
+}
+
+function getSystemTabForSection(section?: ProjectTreeSection): SystemDetailsTab {
+  if (section === 'backend') {
+    return 'backend';
+  }
+
+  if (section === 'api') {
+    return 'api';
+  }
+
+  if (section === 'database') {
+    return 'database';
+  }
+
+  if (section === 'procedures') {
+    return 'procedures';
+  }
+
+  if (section === 'integrations') {
+    return 'integrations';
+  }
+
+  if (section === 'jobs') {
+    return 'jobs';
+  }
+
+  if (section === 'configs') {
+    return 'configs';
+  }
+
+  if (section === 'docs') {
+    return 'docs';
+  }
+
+  if (section === 'notes') {
+    return 'notes';
+  }
+
+  return 'overview';
 }
 
 function collectExpandedIds(node: ProjectTreeNode, ids: Set<string>) {
@@ -58,15 +109,17 @@ function TreeNodeItem(props: {
   depth: number;
   activeNodeId: string | null;
   expandedIds: Set<string>;
+  getChildren: (node: ProjectTreeNode) => ProjectTreeNode[];
   node: ProjectTreeNode;
   selectedNodeId: string | null;
-  onToggle: (nodeId: string) => void;
+  onToggle: (node: ProjectTreeNode) => void;
   onSelect: (node: ProjectTreeNode) => void;
   onOpen: (node: ProjectTreeNode) => void;
   onContextMenu: (event: MouseEvent<HTMLButtonElement>, node: ProjectTreeNode) => void;
 }) {
   const { depth, node } = props;
-  const hasChildren = node.children.length > 0;
+  const children = props.getChildren(node);
+  const hasChildren = children.length > 0 || Boolean(node.loadChildren);
   const expanded = props.expandedIds.has(node.id);
   const active = props.activeNodeId === node.id;
   const selected = props.selectedNodeId === node.id;
@@ -93,7 +146,7 @@ function TreeNodeItem(props: {
           onClick={(event) => {
             event.stopPropagation();
             if (hasChildren) {
-              props.onToggle(node.id);
+              props.onToggle(node);
             }
           }}
         >
@@ -107,12 +160,13 @@ function TreeNodeItem(props: {
       </button>
       {hasChildren && expanded ? (
         <div className="tree-node__children">
-          {node.children.map((child) => (
+          {children.map((child) => (
             <MemoTreeNodeItem
               key={child.id}
               depth={depth + 1}
               activeNodeId={props.activeNodeId}
               expandedIds={props.expandedIds}
+              getChildren={props.getChildren}
               node={child}
               selectedNodeId={props.selectedNodeId}
               onToggle={props.onToggle}
@@ -134,51 +188,74 @@ function ContextMenu(props: {
   node: ProjectTreeNode;
   x: number;
   y: number;
-  onClose: () => void;
   onCreateFromCategory: (node: ProjectTreeNode) => void;
-  onOpenSystem: (node: ProjectTreeNode) => void;
-  onDeleteSystem: (node: ProjectTreeNode) => void;
+  onOpenNode: (node: ProjectTreeNode) => void;
+  onDeleteNode: (node: ProjectTreeNode) => void;
   onPrepareRelation: (node: ProjectTreeNode) => void;
-  onAddJob: (node: ProjectTreeNode) => void;
-  onAddConfig: (node: ProjectTreeNode) => void;
 }) {
+  const { node } = props;
+
   return (
     <div className="tree-context-menu" style={{ left: props.x, top: props.y }} onClick={(event) => event.stopPropagation()}>
-      {props.node.type === 'system' ? (
+      {node.type === 'system' ? (
         <>
-          <button type="button" className="tree-context-menu__item" onClick={() => props.onOpenSystem(props.node)}>
-            Открыть
+          <button type="button" className="tree-context-menu__item" onClick={() => props.onOpenNode(node)}>
+            Открыть обзор
           </button>
-          <button type="button" className="tree-context-menu__item" onClick={() => props.onPrepareRelation(props.node)}>
+          <button type="button" className="tree-context-menu__item" onClick={() => props.onPrepareRelation(node)}>
             Добавить связь
-          </button>
-          <button type="button" className="tree-context-menu__item" onClick={() => props.onAddJob(props.node)}>
-            Добавить job
-          </button>
-          <button type="button" className="tree-context-menu__item" onClick={() => props.onAddConfig(props.node)}>
-            Добавить config
           </button>
           <button
             type="button"
             className="tree-context-menu__item tree-context-menu__item--danger"
-            onClick={() => props.onDeleteSystem(props.node)}
+            onClick={() => props.onDeleteNode(node)}
           >
             Удалить
           </button>
         </>
-      ) : props.node.type === 'group' ? (
+      ) : node.type === 'system-overview' || node.type === 'system-section' ? (
+        <>
+          <button type="button" className="tree-context-menu__item" onClick={() => props.onOpenNode(node)}>
+            Открыть
+          </button>
+          {props.canCreateForCategory ? (
+            <button type="button" className="tree-context-menu__item" onClick={() => props.onCreateFromCategory(node)}>
+              Создать элемент
+            </button>
+          ) : null}
+        </>
+      ) : node.type === 'doc' ||
+        node.type === 'job' ||
+        node.type === 'config' ||
+        node.type === 'api-endpoint' ||
+        node.type === 'database' ||
+        node.type === 'procedure' ||
+        node.type === 'integration' ||
+        node.type === 'system-note' ||
+        node.type === 'process' ||
+        node.type === 'project-note' ? (
+        <>
+          <button type="button" className="tree-context-menu__item" onClick={() => props.onOpenNode(node)}>
+            Открыть
+          </button>
+          <button
+            type="button"
+            className="tree-context-menu__item tree-context-menu__item--danger"
+            onClick={() => props.onDeleteNode(node)}
+          >
+            Удалить
+          </button>
+        </>
+      ) : node.type === 'group' ? (
         <button
           type="button"
           className="tree-context-menu__item"
           disabled={!props.canCreateForCategory}
-          onClick={() => props.onCreateFromCategory(props.node)}
+          onClick={() => props.onCreateFromCategory(node)}
         >
           Создать новый элемент
         </button>
       ) : null}
-      <button type="button" className="tree-context-menu__item" onClick={props.onClose}>
-        Закрыть меню
-      </button>
     </div>
   );
 }
@@ -186,31 +263,53 @@ function ContextMenu(props: {
 export function TreeExplorer({ project }: { project: Project }) {
   const tabs = useAppStore((state) => state.tabs);
   const activeTabId = useAppStore((state) => state.activeTabId);
-  const selectedSystemId = useAppStore((state) => state.selectedSystemId);
   const createSystem = useAppStore((state) => state.createSystem);
   const createSystemDoc = useAppStore((state) => state.createSystemDoc);
+  const createApiEndpoint = useAppStore((state) => state.createApiEndpoint);
+  const createDatabase = useAppStore((state) => state.createDatabase);
+  const createProcedure = useAppStore((state) => state.createProcedure);
   const createJob = useAppStore((state) => state.createJob);
   const createConfigEntry = useAppStore((state) => state.createConfigEntry);
   const createIntegration = useAppStore((state) => state.createIntegration);
+  const createSystemNote = useAppStore((state) => state.createSystemNote);
+  const createProjectNote = useAppStore((state) => state.createProjectNote);
+  const createBusinessProcess = useAppStore((state) => state.createBusinessProcess);
+  const openProjectWorkspaceTab = useAppStore((state) => state.openProjectWorkspaceTab);
   const openSystemTab = useAppStore((state) => state.openSystemTab);
   const setActiveTab = useAppStore((state) => state.setActiveTab);
+  const focusSystemEntity = useAppStore((state) => state.focusSystemEntity);
   const selectSystem = useAppStore((state) => state.selectSystem);
   const beginConnectionFromSelection = useAppStore((state) => state.beginConnectionFromSelection);
   const removeSystem = useAppStore((state) => state.removeSystem);
+  const removeSystemDoc = useAppStore((state) => state.removeSystemDoc);
+  const removeApiEndpoint = useAppStore((state) => state.removeApiEndpoint);
+  const removeDatabase = useAppStore((state) => state.removeDatabase);
+  const removeProcedure = useAppStore((state) => state.removeProcedure);
+  const removeJob = useAppStore((state) => state.removeJob);
+  const removeConfigEntry = useAppStore((state) => state.removeConfigEntry);
+  const removeIntegration = useAppStore((state) => state.removeIntegration);
+  const removeSystemNote = useAppStore((state) => state.removeSystemNote);
+  const removeBusinessProcess = useAppStore((state) => state.removeBusinessProcess);
+  const removeProjectNote = useAppStore((state) => state.removeProjectNote);
   const [query, setQuery] = useState('');
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState>(null);
+  const [loadedChildrenByNodeId, setLoadedChildrenByNodeId] = useState<Record<string, ProjectTreeNode[]>>({});
+  const [loadingNodeIds, setLoadingNodeIds] = useState<Set<string>>(() => new Set());
+  const treeExplorerRef = useRef<HTMLDivElement | null>(null);
 
-  const tree = useMemo(() => buildProjectTree(project), [project]);
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => createDefaultExpandedIds(tree));
+  const lazyTree = useMemo(() => createProjectTreeViewModel(project), [project]);
+  const eagerTree = useMemo(() => buildProjectTree(project), [project]);
+  const activeTree = query.trim() ? eagerTree : lazyTree;
+  const filteredTree = useMemo(() => (query.trim() ? filterTree(activeTree, query) : activeTree), [activeTree, query]);
+
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => createDefaultExpandedIds(activeTree));
 
   useEffect(() => {
-    setExpandedIds((current) => {
-      const next = new Set(current);
-      next.add(tree.id);
-      return next;
-    });
-  }, [tree.id]);
+    setExpandedIds(new Set([activeTree.id]));
+    setLoadedChildrenByNodeId({});
+    setLoadingNodeIds(new Set());
+  }, [activeTree.id]);
 
   useEffect(() => {
     const closeMenu = () => setContextMenu(null);
@@ -218,7 +317,35 @@ export function TreeExplorer({ project }: { project: Project }) {
     return () => window.removeEventListener('click', closeMenu);
   }, []);
 
-  const filteredTree = useMemo(() => filterTree(tree, query), [query, tree]);
+  const resolveChildren = (node: ProjectTreeNode) => loadedChildrenByNodeId[node.id] ?? node.children;
+
+  const refreshExpandedBranch = async (node: ProjectTreeNode) => {
+    let children = node.children;
+
+    if (expandedIds.has(node.id) && node.loadChildren) {
+      children = await node.loadChildren();
+      setLoadedChildrenByNodeId((current) => ({
+        ...current,
+        [node.id]: children,
+      }));
+    }
+
+    for (const child of children) {
+      if (expandedIds.has(child.id)) {
+        await refreshExpandedBranch(child);
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (query.trim()) {
+      return;
+    }
+
+    setLoadedChildrenByNodeId({});
+    void refreshExpandedBranch(activeTree);
+  }, [project, query]);
+
   const effectiveExpandedIds = useMemo(() => {
     if (!query.trim() || !filteredTree) {
       return expandedIds;
@@ -226,6 +353,7 @@ export function TreeExplorer({ project }: { project: Project }) {
 
     const next = new Set<string>();
     collectExpandedIds(filteredTree, next);
+    next.add(filteredTree.id);
     return next;
   }, [expandedIds, filteredTree, query]);
 
@@ -238,20 +366,55 @@ export function TreeExplorer({ project }: { project: Project }) {
     return `system:${activeTab.systemId}`;
   }, [activeTabId, tabs]);
 
-  const toggleNode = (nodeId: string) => {
+  const loadChildrenForNode = async (node: ProjectTreeNode) => {
+    if (!node.loadChildren || node.id in loadedChildrenByNodeId || loadingNodeIds.has(node.id)) {
+      return;
+    }
+
+    setLoadingNodeIds((current) => {
+      const next = new Set(current);
+      next.add(node.id);
+      return next;
+    });
+
+    try {
+      const children = await node.loadChildren();
+      setLoadedChildrenByNodeId((current) => ({
+        ...current,
+        [node.id]: children,
+      }));
+    } finally {
+      setLoadingNodeIds((current) => {
+        const next = new Set(current);
+        next.delete(node.id);
+        return next;
+      });
+    }
+  };
+
+  const toggleNode = (node: ProjectTreeNode) => {
+    if (node.id === activeTree.id) {
+      return;
+    }
+
+    const isExpanded = expandedIds.has(node.id);
     setExpandedIds((current) => {
       const next = new Set(current);
-      if (next.has(nodeId)) {
-        next.delete(nodeId);
+      if (next.has(node.id)) {
+        next.delete(node.id);
       } else {
-        next.add(nodeId);
+        next.add(node.id);
       }
 
       return next;
     });
+
+    if (!isExpanded && node.loadChildren && !(node.id in loadedChildrenByNodeId)) {
+      void loadChildrenForNode(node);
+    }
   };
 
-  const activateExistingSystemTab = (systemId: string, section?: ProjectTreeSection) => {
+  const activateExistingSystemTab = (systemId: string, section?: SystemDetailsTab) => {
     const existingTab = findSystemTab(tabs, systemId);
     if (!existingTab) {
       return false;
@@ -271,9 +434,12 @@ export function TreeExplorer({ project }: { project: Project }) {
     setContextMenu(null);
 
     if (node.type === 'group') {
-      if (node.children.length > 0) {
-        toggleNode(node.id);
-      }
+      toggleNode(node);
+      return;
+    }
+
+    if (node.type === 'process' || node.type === 'project-note') {
+      openProjectWorkspaceTab();
       return;
     }
 
@@ -288,8 +454,8 @@ export function TreeExplorer({ project }: { project: Project }) {
       return;
     }
 
-    if (node.section) {
-      activateExistingSystemTab(node.systemId, node.section);
+    if (node.type === 'system-overview' || node.type === 'system-section' || isSystemContentSection(node.section)) {
+      openSystemTab(node.systemId, getSystemTabForSection(node.section));
     }
   };
 
@@ -298,7 +464,12 @@ export function TreeExplorer({ project }: { project: Project }) {
     setContextMenu(null);
 
     if (node.type === 'group') {
-      toggleNode(node.id);
+      toggleNode(node);
+      return;
+    }
+
+    if (node.type === 'process' || node.type === 'project-note') {
+      openProjectWorkspaceTab();
       return;
     }
 
@@ -307,67 +478,220 @@ export function TreeExplorer({ project }: { project: Project }) {
     }
 
     selectSystem(node.systemId);
-    openSystemTab(node.systemId, node.section ?? 'overview');
+
+    if (node.type === 'system') {
+      openSystemTab(node.systemId, 'overview');
+      return;
+    }
+
+    if (node.type === 'system-overview' || node.type === 'system-section' || isSystemContentSection(node.section)) {
+      const targetTab = getSystemTabForSection(node.section);
+      if (node.entityId) {
+        focusSystemEntity(node.systemId, targetTab, node.entityId);
+      }
+      openSystemTab(node.systemId, targetTab);
+    }
   };
 
   const handleCreateForCategory = (node: ProjectTreeNode) => {
     setContextMenu(null);
 
-    if (node.groupKind === 'system-type' && node.systemType) {
-      createSystem({ type: node.systemType });
-      return;
-    }
-
-    if (node.groupKind === 'systems' || node.groupKind === 'systems-other') {
+    if (node.groupKind === 'systems') {
       createSystem();
       return;
     }
 
-    if (!selectedSystemId) {
-      window.alert('Сначала выберите систему, чтобы создать сущность в категории.');
+    if (node.groupKind === 'processes') {
+      void createBusinessProcess();
+      openProjectWorkspaceTab();
       return;
     }
 
-    if (node.groupKind === 'docs') {
-      void createSystemDoc(selectedSystemId);
-      openSystemTab(selectedSystemId, 'docs');
+    if (node.groupKind === 'global-notes') {
+      void createProjectNote();
+      openProjectWorkspaceTab();
       return;
     }
 
-    if (node.groupKind === 'jobs') {
-      void createJob(selectedSystemId);
-      openSystemTab(selectedSystemId, 'jobs');
+    if (!node.systemId || !node.section) {
       return;
     }
 
-    if (node.groupKind === 'configs') {
-      void createConfigEntry(selectedSystemId);
-      openSystemTab(selectedSystemId, 'configs');
+    if (node.section === 'backend') {
+      openSystemTab(node.systemId, 'backend');
       return;
     }
 
-    if (node.groupKind === 'integrations') {
-      void createIntegration(selectedSystemId);
-      openSystemTab(selectedSystemId, 'integrations');
+    if (node.section === 'api') {
+      void createApiEndpoint(node.systemId);
+      openSystemTab(node.systemId, 'api');
+      return;
+    }
+
+    if (node.section === 'database') {
+      void createDatabase(node.systemId);
+      openSystemTab(node.systemId, 'database');
+      return;
+    }
+
+    if (node.section === 'procedures') {
+      void createProcedure(node.systemId);
+      openSystemTab(node.systemId, 'procedures');
+      return;
+    }
+
+    if (node.section === 'integrations') {
+      void createIntegration(node.systemId);
+      openSystemTab(node.systemId, 'integrations');
+      return;
+    }
+
+    if (node.section === 'jobs') {
+      void createJob(node.systemId);
+      openSystemTab(node.systemId, 'jobs');
+      return;
+    }
+
+    if (node.section === 'configs') {
+      void createConfigEntry(node.systemId);
+      openSystemTab(node.systemId, 'configs');
+      return;
+    }
+
+    if (node.section === 'docs') {
+      void createSystemDoc(node.systemId);
+      openSystemTab(node.systemId, 'docs');
+      return;
+    }
+
+    if (node.section === 'notes') {
+      void createSystemNote(node.systemId);
+      openSystemTab(node.systemId, 'notes');
     }
   };
 
   const canCreateForCategory = (node: ProjectTreeNode) => {
-    if (node.type !== 'group') {
-      return false;
+    if (node.type === 'group') {
+      return node.groupKind === 'systems' || node.groupKind === 'processes' || node.groupKind === 'global-notes';
     }
 
-    if (node.groupKind === 'systems' || node.groupKind === 'systems-other' || node.groupKind === 'system-type') {
-      return true;
-    }
-
-    return Boolean(selectedSystemId);
+    return node.type === 'system-section' && node.section !== 'overview' && node.section !== 'backend';
   };
 
+  const handleDeleteNode = (node: ProjectTreeNode) => {
+    setContextMenu(null);
+
+    if (node.type === 'system' && node.systemId) {
+      if (window.confirm(`Удалить систему "${node.label}"?`)) {
+        removeSystem(node.systemId);
+      }
+      return;
+    }
+
+    if (node.type === 'doc' && node.systemId && node.entityId) {
+      if (window.confirm(`Удалить документ "${node.label}"?`)) {
+        removeSystemDoc(node.systemId, node.entityId);
+      }
+      return;
+    }
+
+    if (node.type === 'api-endpoint' && node.systemId && node.entityId) {
+      if (window.confirm(`Удалить API "${node.label}"?`)) {
+        removeApiEndpoint(node.systemId, node.entityId);
+      }
+      return;
+    }
+
+    if (node.type === 'database' && node.systemId && node.entityId) {
+      if (window.confirm(`Удалить базу данных "${node.label}"?`)) {
+        removeDatabase(node.systemId, node.entityId);
+      }
+      return;
+    }
+
+    if (node.type === 'procedure' && node.systemId && node.entityId) {
+      if (window.confirm(`Удалить процедуру "${node.label}"?`)) {
+        removeProcedure(node.systemId, node.entityId);
+      }
+      return;
+    }
+
+    if (node.type === 'job' && node.systemId && node.entityId) {
+      if (window.confirm(`Удалить job "${node.label}"?`)) {
+        removeJob(node.systemId, node.entityId);
+      }
+      return;
+    }
+
+    if (node.type === 'config' && node.systemId && node.entityId) {
+      if (window.confirm(`Удалить config "${node.label}"?`)) {
+        removeConfigEntry(node.systemId, node.entityId);
+      }
+      return;
+    }
+
+    if (node.type === 'integration' && node.systemId && node.entityId) {
+      if (window.confirm(`Удалить integration "${node.label}"?`)) {
+        removeIntegration(node.systemId, node.entityId);
+      }
+      return;
+    }
+
+    if (node.type === 'system-note' && node.systemId && node.entityId) {
+      if (window.confirm(`Удалить заметку "${node.label}"?`)) {
+        removeSystemNote(node.systemId, node.entityId);
+      }
+      return;
+    }
+
+    if (node.type === 'process' && node.entityId) {
+      if (window.confirm(`Удалить процесс "${node.label}"?`)) {
+        removeBusinessProcess(node.entityId);
+        openProjectWorkspaceTab();
+      }
+      return;
+    }
+
+    if (node.type === 'project-note' && node.entityId) {
+      if (window.confirm(`Удалить заметку "${node.label}"?`)) {
+        removeProjectNote(node.entityId);
+        openProjectWorkspaceTab();
+      }
+    }
+  };
+
+  if (!filteredTree) {
+    return (
+      <div className="tree-explorer" ref={treeExplorerRef}>
+        <div className="list-header">
+          <h2>Дерево проекта</h2>
+          <span className="subtle">{project.systems.length} систем</span>
+        </div>
+
+        <label className="sidebar-search">
+          <span className="sr-only">Поиск по дереву проекта</span>
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Поиск по системам, интеграциям, джобам, конфигам и документам"
+          />
+        </label>
+
+        <div className="tree-explorer__body">
+          <div className="empty-state compact">
+            <strong>Ничего не найдено</strong>
+            <span>Попробуйте другой запрос или очистите фильтр дерева.</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="tree-explorer">
+    <div className="tree-explorer" ref={treeExplorerRef}>
       <div className="list-header">
-        <h2>Tree Explorer</h2>
+        <h2>Дерево проекта</h2>
         <span className="subtle">{project.systems.length} систем</span>
       </div>
 
@@ -377,37 +701,32 @@ export function TreeExplorer({ project }: { project: Project }) {
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Поиск по системам, docs, jobs, configs и integrations"
+          placeholder="Поиск по системам, интеграциям, джобам, конфигам и документам"
         />
       </label>
 
       <div className="tree-explorer__body">
-        {filteredTree ? (
-          <MemoTreeNodeItem
-            depth={0}
-            activeNodeId={activeNodeId}
-            expandedIds={effectiveExpandedIds}
-            node={filteredTree}
-            selectedNodeId={selectedNodeId}
-            onToggle={toggleNode}
-            onSelect={handleSelectNode}
-            onOpen={handleOpenNode}
-            onContextMenu={(event, node) => {
-              event.preventDefault();
-              setSelectedNodeId(node.id);
-              setContextMenu({
-                node,
-                x: event.clientX,
-                y: event.clientY,
-              });
-            }}
-          />
-        ) : (
-          <div className="empty-state compact">
-            <strong>Ничего не найдено</strong>
-            <span>Попробуйте другой запрос или очистите фильтр дерева.</span>
-          </div>
-        )}
+        <MemoTreeNodeItem
+          depth={0}
+          activeNodeId={activeNodeId}
+          expandedIds={effectiveExpandedIds}
+          getChildren={resolveChildren}
+          node={filteredTree}
+          selectedNodeId={selectedNodeId}
+          onToggle={toggleNode}
+          onSelect={handleSelectNode}
+          onOpen={handleOpenNode}
+          onContextMenu={(event, node) => {
+            event.preventDefault();
+            setSelectedNodeId(node.id);
+            const rect = treeExplorerRef.current?.getBoundingClientRect();
+            setContextMenu({
+              node,
+              x: rect ? event.clientX - rect.left : event.clientX,
+              y: rect ? event.clientY - rect.top : event.clientY,
+            });
+          }}
+        />
       </div>
 
       {contextMenu ? (
@@ -416,37 +735,17 @@ export function TreeExplorer({ project }: { project: Project }) {
           x={contextMenu.x}
           y={contextMenu.y}
           canCreateForCategory={canCreateForCategory(contextMenu.node)}
-          onClose={() => setContextMenu(null)}
           onCreateFromCategory={handleCreateForCategory}
-          onOpenSystem={(node) => {
+          onOpenNode={(node) => {
             setContextMenu(null);
             handleOpenNode(node);
           }}
-          onDeleteSystem={(node) => {
-            setContextMenu(null);
-            if (node.systemId && window.confirm(`Удалить систему "${node.label}"?`)) {
-              removeSystem(node.systemId);
-            }
-          }}
+          onDeleteNode={handleDeleteNode}
           onPrepareRelation={(node) => {
             setContextMenu(null);
             if (node.systemId) {
               selectSystem(node.systemId);
               beginConnectionFromSelection(node.systemId);
-            }
-          }}
-          onAddJob={(node) => {
-            setContextMenu(null);
-            if (node.systemId) {
-              void createJob(node.systemId);
-              openSystemTab(node.systemId, 'jobs');
-            }
-          }}
-          onAddConfig={(node) => {
-            setContextMenu(null);
-            if (node.systemId) {
-              void createConfigEntry(node.systemId);
-              openSystemTab(node.systemId, 'configs');
             }
           }}
         />

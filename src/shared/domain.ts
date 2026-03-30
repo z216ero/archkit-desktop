@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const SUPPORTED_FORMAT_VERSION = 4 as const;
+export const SUPPORTED_FORMAT_VERSION = 5 as const;
 
 export const SYSTEM_TYPES = ['backend', 'frontend', 'database', 'external', 'job', 'file-storage'] as const;
 export const RELATION_TYPES = ['http', 'db', 'file', 'queue', 'config', 'stored-proc', 'manual'] as const;
@@ -124,6 +124,9 @@ export const noteSchema = timestampedEntitySchema.extend({
 export const tagSchema = timestampedEntitySchema.extend({
   color: z.string().min(1).optional(),
 });
+
+const processBlockKindSchema = z.enum(['step', 'decision', 'note', 'action']);
+const processLinkKindSchema = z.enum(['flow', 'decision', 'handoff', 'manual']);
 
 export const repositoryInfoSchema = z.object({
   url: z.string().default(''),
@@ -256,7 +259,7 @@ export const integrationInfoSchema = recordSchema.extend({
 export const relationSchema = z
   .object({
     id: idSchema,
-    name: z.string().min(1),
+    name: z.string(),
     description: z.string().default(''),
     metadata: metadataSchema,
     createdAt: isoDateSchema,
@@ -270,6 +273,32 @@ export const relationSchema = z
     kind: z.string().min(1).optional(),
   })
   .passthrough();
+
+export const processBlockSchema = recordSchema.extend({
+  title: z.string().min(1),
+  content: z.string().default(''),
+  kind: processBlockKindSchema.default('step'),
+  position: positionSchema.default({ x: 0, y: 0 }),
+  width: z.number().positive().default(260),
+  height: z.number().positive().default(160),
+  relatedSystemIds: stringArraySchema,
+  tags: stringArraySchema,
+});
+
+export const processLinkSchema = recordSchema.extend({
+  label: z.string().default(''),
+  description: z.string().default(''),
+  sourceBlockId: idSchema,
+  targetBlockId: idSchema,
+  kind: processLinkKindSchema.default('flow'),
+});
+
+export const businessProcessSchema = timestampedEntitySchema.extend({
+  relatedSystemIds: stringArraySchema,
+  blocks: z.array(processBlockSchema).default([]),
+  links: z.array(processLinkSchema).default([]),
+  notes: z.array(noteSchema).default([]),
+});
 
 export const systemSchema = timestampedEntitySchema.extend({
   type: systemTypeSchema.default('backend'),
@@ -311,6 +340,7 @@ export const projectSchema = z
     updatedAt: isoDateSchema,
     systems: z.array(systemSchema).default([]),
     relations: z.array(relationSchema).default([]),
+    processes: z.array(businessProcessSchema).default([]),
     notes: z.array(noteSchema).default([]),
     tags: z.array(tagSchema).default([]),
   })
@@ -325,6 +355,11 @@ export const archkitProjectFileSchema = z
 
 export type Note = z.infer<typeof noteSchema>;
 export type Tag = z.infer<typeof tagSchema>;
+export type ProcessBlockKind = z.infer<typeof processBlockKindSchema>;
+export type ProcessLinkKind = z.infer<typeof processLinkKindSchema>;
+export type ProcessBlock = z.infer<typeof processBlockSchema>;
+export type ProcessLink = z.infer<typeof processLinkSchema>;
+export type BusinessProcess = z.infer<typeof businessProcessSchema>;
 export type RepositoryInfo = z.infer<typeof repositoryInfoSchema>;
 export type RuntimeInfo = z.infer<typeof runtimeInfoSchema>;
 export type DeploymentInfo = z.infer<typeof deploymentInfoSchema>;

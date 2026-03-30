@@ -1,6 +1,7 @@
 import type {
   ApiEndpoint,
   BackendInfo,
+  BusinessProcess,
   ConfigEntry,
   ConfigUsageRefs,
   DatabaseInfo,
@@ -11,6 +12,8 @@ import type {
   Note,
   Project,
   Relation,
+  ProcessBlock,
+  ProcessLink,
   RepositoryInfo,
   RuntimeInfo,
   StoredProcedureCallerRefs,
@@ -132,8 +135,61 @@ export function createEmptyProject(input?: { name?: string; description?: string
     ...base,
     systems: [],
     relations: [],
+    processes: [],
     notes: [],
     tags: [],
+  };
+}
+
+export function createProcessBlock(
+  input?: Partial<Omit<ProcessBlock, 'id' | 'createdAt' | 'updatedAt'>>,
+): ProcessBlock {
+  return {
+    ...createRecordBase(),
+    title: input?.title ?? 'Новый блок',
+    content: input?.content ?? '',
+    kind: input?.kind ?? 'step',
+    position: input?.position ?? { x: 0, y: 0 },
+    width: input?.width ?? 260,
+    height: input?.height ?? 160,
+    relatedSystemIds: [...(input?.relatedSystemIds ?? [])],
+    tags: [...(input?.tags ?? [])],
+  };
+}
+
+export function createProcessLink(
+  input: Partial<Omit<ProcessLink, 'id' | 'createdAt' | 'updatedAt'>> & {
+    sourceBlockId: string;
+    targetBlockId: string;
+  },
+): ProcessLink {
+  return {
+    ...createRecordBase(),
+    label: input.label ?? '',
+    description: input.description ?? '',
+    sourceBlockId: input.sourceBlockId,
+    targetBlockId: input.targetBlockId,
+    kind: input.kind ?? 'flow',
+  };
+}
+
+export function createBusinessProcess(
+  input?: {
+    name?: string;
+    description?: string;
+    metadata?: EntityMetadata;
+    relatedSystemIds?: string[];
+    blocks?: ProcessBlock[];
+    links?: ProcessLink[];
+    notes?: Note[];
+  },
+): BusinessProcess {
+  return {
+    ...createEntityBase(input?.name ?? 'Новый процесс', input?.description ?? '', input?.metadata ?? {}),
+    relatedSystemIds: [...(input?.relatedSystemIds ?? [])],
+    blocks: [...(input?.blocks ?? [])],
+    links: [...(input?.links ?? [])],
+    notes: [...(input?.notes ?? [])],
   };
 }
 

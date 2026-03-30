@@ -1,12 +1,15 @@
 import { create } from 'zustand';
 import type {
   ApiEndpoint,
+  BusinessProcess,
   BackendInfo,
   ConfigEntry,
   DatabaseInfo,
   IntegrationInfo,
   JobInfo,
   Note,
+  ProcessBlock,
+  ProcessLink,
   Project,
   RelationDirection,
   RelationType,
@@ -66,6 +69,7 @@ interface AppState {
   tabs: Tab[];
   activeTabId: string;
   systemTabs: Record<string, SystemDetailsTab>;
+  systemEntityFocus: Record<string, Partial<Record<SystemDetailsTab, string>>>;
   sidebarCollapsed: boolean;
   detailsCollapsed: boolean;
   status: AppStatus;
@@ -85,12 +89,15 @@ interface AppState {
   handleAppCloseRequest: (requestId: string) => Promise<void>;
   resolvePendingCloseRequest: (action: 'save' | 'discard' | 'cancel', rememberChoice: boolean) => Promise<void>;
   openLandscapeTab: () => void;
+  openProjectWorkspaceTab: () => void;
   openSystemTab: (systemId: string, tab?: SystemDetailsTab) => void;
   closeTab: (tabId: string) => void;
   reorderTabs: (fromTabId: string, toTabId: string) => void;
   setActiveTab: (tabId: string) => void;
   goToLandscape: () => void;
   setActiveSystemTab: (tab: SystemDetailsTab) => void;
+  focusSystemEntity: (systemId: string, tab: SystemDetailsTab, entityId: string) => void;
+  consumeSystemEntityFocus: (systemId: string, tab: SystemDetailsTab) => string | null;
   selectSystem: (systemId: string | null, options?: { additive?: boolean; toggle?: boolean }) => void;
   openSystemDetails: (systemId?: string | null, tab?: SystemDetailsTab) => void;
   selectRelation: (relationId: string | null) => void;
@@ -196,6 +203,42 @@ interface AppState {
     patch: Partial<Omit<Note, 'id' | 'createdAt' | 'updatedAt'>>,
   ) => void;
   removeSystemNote: (systemId: string, noteId: string) => void;
+  createProjectNote: () => Promise<string | null>;
+  editProjectNote: (noteId: string, patch: Partial<Omit<Note, 'id' | 'createdAt' | 'updatedAt'>>) => void;
+  removeProjectNote: (noteId: string) => void;
+  createBusinessProcess: () => Promise<string | null>;
+  editBusinessProcess: (
+    processId: string,
+    patch: Partial<Omit<BusinessProcess, 'id' | 'createdAt' | 'updatedAt'>>,
+  ) => void;
+  removeBusinessProcess: (processId: string) => void;
+  createProcessNote: (processId: string) => Promise<string | null>;
+  editProcessNote: (
+    processId: string,
+    noteId: string,
+    patch: Partial<Omit<Note, 'id' | 'createdAt' | 'updatedAt'>>,
+  ) => void;
+  removeProcessNote: (processId: string, noteId: string) => void;
+  createProcessBlock: (
+    processId: string,
+    input?: Partial<Omit<ProcessBlock, 'id' | 'createdAt' | 'updatedAt'>>,
+  ) => Promise<string | null>;
+  editProcessBlock: (
+    processId: string,
+    blockId: string,
+    patch: Partial<Omit<ProcessBlock, 'id' | 'createdAt' | 'updatedAt'>>,
+  ) => void;
+  removeProcessBlock: (processId: string, blockId: string) => void;
+  createProcessLink: (
+    processId: string,
+    input: Omit<ProcessLink, 'id' | 'createdAt' | 'updatedAt'>,
+  ) => Promise<string | null>;
+  editProcessLink: (
+    processId: string,
+    linkId: string,
+    patch: Partial<Omit<ProcessLink, 'id' | 'createdAt' | 'updatedAt'>>,
+  ) => void;
+  removeProcessLink: (processId: string, linkId: string) => void;
   toggleSidebar: () => void;
   toggleDetails: () => void;
   updateProjectName: (name: string) => void;
@@ -262,6 +305,7 @@ function setLoadedProject(project: Project, filePath: string | null) {
     tabs: getDefaultTabs(),
     activeTabId: LANDSCAPE_TAB_ID,
     systemTabs: {},
+    systemEntityFocus: {},
     status: {
       kind: 'ready',
       message: filePath ? `Загружен файл ${filePath}` : 'Проект готов',
@@ -492,6 +536,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   tabs: getDefaultTabs(),
   activeTabId: LANDSCAPE_TAB_ID,
   systemTabs: {},
+  systemEntityFocus: {},
   sidebarCollapsed: false,
   detailsCollapsed: false,
   status: { kind: 'idle', message: 'Каркас приложения готов' },
@@ -621,6 +666,14 @@ export const useAppStore = create<AppState>((set, get) => ({
       },
     });
   },
+  openProjectWorkspaceTab: () => {
+    void executeApplicationCommand(get, set, { type: 'openProjectWorkspaceTab', payload: {} }, {
+      fallbackSuccessMessage: 'Рабочее пространство аналитики открыто.',
+      onSuccess: () => {
+        persistCurrentUiSession(get);
+      },
+    });
+  },
   openSystemTab: (systemId, tab) => {
     void executeApplicationCommand(get, set, { type: 'openSystemTab', payload: { systemId, tab } }, {
       fallbackSuccessMessage: 'Вкладка системы открыта.',
@@ -666,6 +719,39 @@ export const useAppStore = create<AppState>((set, get) => ({
       },
     });
     persistCurrentUiSession(get);
+  },
+  focusSystemEntity: (systemId, tab, entityId) => {
+    set((state) => ({
+      systemEntityFocus: {
+        ...state.systemEntityFocus,
+        [systemId]: {
+          ...(state.systemEntityFocus[systemId] ?? {}),
+          [tab]: entityId,
+        },
+      },
+    }));
+  },
+  consumeSystemEntityFocus: (systemId, tab) => {
+    const focus = get().systemEntityFocus[systemId]?.[tab] ?? null;
+    if (!focus) {
+      return null;
+    }
+
+    set((state) => {
+      const nextSystemFocus = { ...(state.systemEntityFocus[systemId] ?? {}) };
+      delete nextSystemFocus[tab];
+
+      const nextFocus = { ...state.systemEntityFocus };
+      if (Object.keys(nextSystemFocus).length === 0) {
+        delete nextFocus[systemId];
+      } else {
+        nextFocus[systemId] = nextSystemFocus;
+      }
+
+      return { systemEntityFocus: nextFocus };
+    });
+
+    return focus;
   },
   selectSystem: (systemId, options) => {
     if (systemId === null) {
@@ -1033,6 +1119,131 @@ export const useAppStore = create<AppState>((set, get) => ({
       payload: { systemId, noteId },
     }, {
       fallbackSuccessMessage: 'Заметка удалена',
+    });
+  },
+  createProjectNote: async () => {
+    const result = await executeApplicationCommand(get, set, {
+      type: 'addProjectNote',
+      payload: {},
+    }, {
+      fallbackSuccessMessage: 'Проектная заметка добавлена',
+    });
+    return result.success ? getCreatedEntityId(result) : null;
+  },
+  editProjectNote: (noteId, patch) => {
+    void executeApplicationCommand(get, set, {
+      type: 'updateProjectNote',
+      payload: { noteId, changes: patch },
+    }, {
+      fallbackSuccessMessage: 'Проектная заметка обновлена',
+    });
+  },
+  removeProjectNote: (noteId) => {
+    void executeApplicationCommand(get, set, {
+      type: 'deleteProjectNote',
+      payload: { noteId },
+    }, {
+      fallbackSuccessMessage: 'Проектная заметка удалена',
+    });
+  },
+  createBusinessProcess: async () => {
+    const result = await executeApplicationCommand(get, set, {
+      type: 'addBusinessProcess',
+      payload: {},
+    }, {
+      fallbackSuccessMessage: 'Процесс добавлен',
+    });
+    return result.success ? getCreatedEntityId(result) : null;
+  },
+  editBusinessProcess: (processId, patch) => {
+    void executeApplicationCommand(get, set, {
+      type: 'updateBusinessProcess',
+      payload: { processId, changes: patch },
+    }, {
+      fallbackSuccessMessage: 'Процесс обновлён',
+    });
+  },
+  removeBusinessProcess: (processId) => {
+    void executeApplicationCommand(get, set, {
+      type: 'deleteBusinessProcess',
+      payload: { processId },
+    }, {
+      fallbackSuccessMessage: 'Процесс удалён',
+    });
+  },
+  createProcessNote: async (processId) => {
+    const result = await executeApplicationCommand(get, set, {
+      type: 'addProcessNote',
+      payload: { processId },
+    }, {
+      fallbackSuccessMessage: 'РЗР°РјРµС‚РєР° РїСЂРѕС†РµСЃСЃР° РґРѕР±Р°РІР»РµРЅР°',
+    });
+    return result.success ? getCreatedEntityId(result) : null;
+  },
+  editProcessNote: (processId, noteId, patch) => {
+    void executeApplicationCommand(get, set, {
+      type: 'updateProcessNote',
+      payload: { processId, noteId, changes: patch },
+    }, {
+      fallbackSuccessMessage: 'Р—Р°РјРµС‚РєР° РїСЂРѕС†РµСЃСЃР° РѕР±РЅРѕРІР»РµРЅР°',
+    });
+  },
+  removeProcessNote: (processId, noteId) => {
+    void executeApplicationCommand(get, set, {
+      type: 'deleteProcessNote',
+      payload: { processId, noteId },
+    }, {
+      fallbackSuccessMessage: 'Р—Р°РјРµС‚РєР° РїСЂРѕС†РµСЃСЃР° СѓРґР°Р»РµРЅР°',
+    });
+  },
+  createProcessBlock: async (processId, input) => {
+    const result = await executeApplicationCommand(get, set, {
+      type: 'addProcessBlock',
+      payload: { processId, ...(input ?? {}) },
+    }, {
+      fallbackSuccessMessage: 'Блок процесса добавлен',
+    });
+    return result.success ? getCreatedEntityId(result) : null;
+  },
+  editProcessBlock: (processId, blockId, patch) => {
+    void executeApplicationCommand(get, set, {
+      type: 'updateProcessBlock',
+      payload: { processId, blockId, changes: patch },
+    }, {
+      fallbackSuccessMessage: 'Блок процесса обновлён',
+    });
+  },
+  removeProcessBlock: (processId, blockId) => {
+    void executeApplicationCommand(get, set, {
+      type: 'deleteProcessBlock',
+      payload: { processId, blockId },
+    }, {
+      fallbackSuccessMessage: 'Блок процесса удалён',
+    });
+  },
+  createProcessLink: async (processId, input) => {
+    const result = await executeApplicationCommand(get, set, {
+      type: 'addProcessLink',
+      payload: { processId, ...input },
+    }, {
+      fallbackSuccessMessage: 'Связь процесса добавлена',
+    });
+    return result.success ? getCreatedEntityId(result) : null;
+  },
+  editProcessLink: (processId, linkId, patch) => {
+    void executeApplicationCommand(get, set, {
+      type: 'updateProcessLink',
+      payload: { processId, linkId, changes: patch },
+    }, {
+      fallbackSuccessMessage: 'Связь процесса обновлена',
+    });
+  },
+  removeProcessLink: (processId, linkId) => {
+    void executeApplicationCommand(get, set, {
+      type: 'deleteProcessLink',
+      payload: { processId, linkId },
+    }, {
+      fallbackSuccessMessage: 'Связь процесса удалена',
     });
   },
   toggleSidebar: () => {

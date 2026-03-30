@@ -21,8 +21,15 @@ export function TabsBar() {
       {tabs.map((tab) => {
         const systemInfo = tab.type === 'system' ? systems.get(tab.systemId) : null;
         const isActive = tab.id === activeTabId;
-        const title = tab.type === 'landscape' ? 'Карта' : systemInfo?.name ?? 'Система';
-        const iconName: IconName = tab.type === 'landscape' ? 'landscape' : systemInfo ? getSystemIconName(systemInfo.type) : 'system';
+        const title = tab.type === 'landscape' ? 'Карта' : tab.type === 'project' ? 'Аналитика' : systemInfo?.name ?? 'Система';
+        const iconName: IconName =
+          tab.type === 'landscape'
+            ? 'landscape'
+            : tab.type === 'project'
+              ? 'notes'
+              : systemInfo
+                ? getSystemIconName(systemInfo.type)
+                : 'system';
         const canClose = tabs.length > 1;
 
         return (

@@ -60,6 +60,7 @@ function normalizeTabs(tabs: Tab[], project: Project) {
   const normalized: Tab[] = [];
   const seen = new Set<string>();
   let hasLandscape = false;
+  let hasProject = false;
 
   for (const tab of tabs) {
     if (tab.type === 'landscape') {
@@ -67,6 +68,15 @@ function normalizeTabs(tabs: Tab[], project: Project) {
         normalized.push(createLandscapeTab());
         seen.add(LANDSCAPE_TAB_ID);
         hasLandscape = true;
+      }
+      continue;
+    }
+
+    if (tab.type === 'project') {
+      if (!hasProject) {
+        normalized.push(tab);
+        seen.add(tab.id);
+        hasProject = true;
       }
       continue;
     }
